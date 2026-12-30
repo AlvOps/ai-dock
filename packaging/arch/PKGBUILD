@@ -1,0 +1,25 @@
+# Repackages the .deb built by electron-builder. CI sets PKGVER and puts ai-dock.deb next to this file.
+pkgname=ai-dock
+pkgver=${PKGVER:?}
+pkgrel=1
+pkgdesc='Desktop hub for AI web tools'
+arch=('x86_64')
+url='https://github.com/AlvOps/ai-dock'
+license=('MIT')
+depends=('gtk3' 'nss' 'alsa-lib' 'mesa' 'libnotify' 'libxss' 'xdg-utils')
+options=('!strip' '!debug')
+source=('ai-dock.deb' 'ai-dock.desktop' 'LICENSE')
+noextract=('ai-dock.deb')
+sha256sums=('SKIP' 'SKIP' 'SKIP')
+
+package() {
+  mkdir deb
+  bsdtar -xf ai-dock.deb -C deb
+  bsdtar -xf deb/data.tar.* -C "$pkgdir" ./opt ./usr/share/icons
+  mv "$pkgdir/opt/AI Dock" "$pkgdir/opt/ai-dock"
+  chmod 4755 "$pkgdir/opt/ai-dock/chrome-sandbox"
+  install -d "$pkgdir/usr/bin"
+  ln -s /opt/ai-dock/ai-dock "$pkgdir/usr/bin/ai-dock"
+  install -Dm644 ai-dock.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/ai-dock"
+}

@@ -46,17 +46,93 @@ jobs:
             dist/*.exe
           if-no-files-found: error
 
-  release:
+  # Arch package plus a pacman database, installed and started on a clean Arch before anything is published.
+  pacman:
     needs: build
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-ubuntu-latest
+          path: linux
+
+      - name: Build package and database
+        run: |
+          pacman -Syu --noconfirm
+          useradd -m builder
+          export PKGVER=$(sed -n 's/^  "version": "\(.*\)",/\1/p' package.json)
+          install -d -o builder work repo
+          cp packaging/arch/* LICENSE work/
+          cp linux/*.deb work/ai-dock.deb
+          chown -R builder work
+          (cd work && runuser -u builder -- env PKGVER="$PKGVER" makepkg --nodeps --noconfirm)
+          cp work/*.pkg.tar.zst repo/
+          cd repo
+          repo-add alvops.db.tar.gz *.pkg.tar.zst
+          # Release assets cannot be symlinks.
+          for f in db files; do rm alvops.$f; mv alvops.$f.tar.gz alvops.$f; done
+          ls -la
+
+      - name: Install from the repo and start the app
+        run: |
+          printf '\n[alvops]\nSigLevel = Optional TrustAll\nServer = file://%s/repo\n' "$PWD" >> /etc/pacman.conf
+          pacman -Sy --noconfirm alvops/ai-dock xorg-server-xvfb desktop-file-utils
+          pacman -Qkk ai-dock
+          desktop-file-validate /usr/share/applications/ai-dock.desktop
+          test -f /usr/share/icons/hicolor/*/apps/ai-dock.png
+          ! ldd /opt/ai-dock/ai-dock | grep 'not found'
+          status=0
+          runuser -u builder -- timeout 15 xvfb-run -a ai-dock --no-sandbox || status=$?
+          test "$status" = 124
+          test -f "$(find /home/builder/.config -name aidock-state.json | head -1)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pacman-repo
+          path: repo/*
+          if-no-files-found: error
+
+  release:
+    needs: [build, pacman]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+          pattern: dist-*
           merge-multiple: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: pacman-repo
+          path: pacman-repo
 
       - uses: softprops/action-gh-release@v2
         with:
           files: artifacts/*
           generate_release_notes: true
+
+      # Fixed address that pacman reads. The package goes up before the database that lists it.
+      - name: Publish package to the pacman repo
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pacman
+          name: Pacman repo
+          body: Package repository for Arch-based systems. See the README for setup.
+          prerelease: true
+          make_latest: false
+          files: pacman-repo/*.pkg.tar.zst
+
+      - name: Publish pacman database
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pacman
+          prerelease: true
+          make_latest: false
+          files: |
+            pacman-repo/alvops.db
+            pacman-repo/alvops.files

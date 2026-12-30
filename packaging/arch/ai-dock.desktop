@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AI Dock
+Comment=Desktop hub for AI web tools
+Exec=/usr/bin/ai-dock %U
+Icon=ai-dock
+Terminal=false
+Categories=Utility;
+StartupWMClass=ai-dock

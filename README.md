@@ -24,6 +24,16 @@ Grab an installer or portable build from the **[v1.2.1 release](https://github.c
 | Linux | `AI.Dock-1.2.1.AppImage` | `chmod +x` and run. |
 | Debian/Ubuntu | `ai-dock_1.2.1_amd64.deb` | `sudo apt install ./ai-dock_1.2.1_amd64.deb` |
 
+### Arch, CachyOS and other Arch-based systems
+
+Add this at the end of `/etc/pacman.conf` once:
+
+    [alvops]
+    SigLevel = Optional TrustAll
+    Server = https://github.com/AlvOps/ai-dock/releases/download/pacman
+
+Then install with `sudo pacman -Syu ai-dock`. New versions arrive with your normal system updates. Packages are not signed; `TrustAll` applies to this repo only.
+
 All builds are produced by GitHub Actions from the tag (see `.github/workflows/release.yml`).
 
 ## Run
