@@ -1,0 +1,56 @@
+{
+  "name": "ai-dock",
+  "version": "1.2.0",
+  "description": "Desktop hub for AI web tools",
+  "author": "Álvaro (AlvOps) <81736944+AlvOps@users.noreply.github.com>",
+  "homepage": "https://github.com/AlvOps/ai-dock",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win",
+    "build:linux": "electron-builder --linux"
+  },
+  "build": {
+    "appId": "com.local.aidock",
+    "productName": "AI Dock",
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*",
+      "build/icon.png"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "AI-Dock-Setup.exe"
+    },
+    "portable": {
+      "artifactName": "AI-Dock-Portable.exe"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "build/icon.png",
+      "category": "Utility"
+    }
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AlvOps/ai-dock.git"
+  },
+  "license": "MIT"
+}

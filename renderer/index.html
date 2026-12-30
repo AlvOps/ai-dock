@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><title>AI Dock</title>
+<style>
+@font-face{font-family:Inter;src:url(inter.woff2);font-weight:100 900}
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--c:#6366f1;--bg:#0b0d14;--s:#121520;--h:#222840;--line:#ffffff14;--mut:#8b94ab}
+body{font:13px Inter,sans-serif;background:var(--bg);color:#eef1f8;height:100vh;display:flex;overflow:hidden;user-select:none}
+button,input,select{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer;border-radius:8px}
+button:hover{background:var(--h)}
+:focus-visible{outline:2px solid var(--c)}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ib{width:30px;height:30px;display:grid;place-items:center;color:var(--mut);flex:none}
+.ib.on{color:var(--c);background:var(--h)}
+aside{width:232px;background:var(--s);border-right:1px solid var(--line);display:flex;flex-direction:column}
+.head,header{height:52px;display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:2px solid var(--line);-webkit-app-region:drag}
+.head b{flex:1;font-size:14px}
+button,select,.modal{-webkit-app-region:no-drag}
+nav{flex:1;overflow-y:auto;padding:10px 8px}
+.tab{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:10px;cursor:pointer;margin-bottom:2px}
+.tab:hover{background:var(--h)}
+.tab.on{background:color-mix(in srgb,var(--t) 18%,transparent);box-shadow:inset 3px 0 var(--t)}
+.badge{width:30px;height:30px;border-radius:8px;background:var(--t);display:grid;place-items:center;font-weight:700;flex:none;position:relative}
+.badge img{width:30px;height:30px;border-radius:8px;background:#fff;padding:4px}
+.badge.awake:after{content:"";position:absolute;right:-2px;bottom:-2px;width:8px;height:8px;border-radius:50%;background:#22c55e}
+.name{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tab .ib{width:24px;height:24px;display:none}
+.tab:hover .ib{display:grid}
+#add{margin:10px;padding:9px;display:flex;justify-content:center;gap:8px;border:1px solid var(--line)}
+.min aside{width:68px}
+.min .head b,.min .name,.min .tab .ib,.min #add span{display:none}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+header{background:var(--s);border-color:var(--c);padding-right:calc(100vw - env(titlebar-area-x,0px) - env(titlebar-area-width,100vw) + 10px)}
+#host{flex:1;text-align:center;color:var(--mut);overflow:hidden;white-space:nowrap}
+select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:5px}
+#panes{flex:1;display:flex}
+#panes i{flex:1;border:2px solid transparent}
+#panes i.on{border-color:var(--c)}
+.tab.ready{animation:glow 1.6s ease-in-out infinite}
+@keyframes glow{0%,100%{box-shadow:0 0 3px var(--t)}50%{box-shadow:0 0 14px var(--t),inset 0 0 10px var(--t)}}
+@media (prefers-reduced-motion:reduce){.tab.ready{animation:none;box-shadow:0 0 10px var(--t)}}
+[hidden]{display:none!important}
+.shot{position:fixed;z-index:1}
+.modal{position:fixed;inset:0;z-index:2;background:#05070cbb;backdrop-filter:blur(8px);display:grid;place-items:center}
+form{width:420px;background:var(--s);border:1px solid var(--line);border-radius:16px;padding:22px;display:grid;gap:12px}
+#presets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#presets button{border:1px solid var(--line);padding:8px}
+input{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}
+input[type=color]{height:36px;padding:3px}
+.end{display:flex;justify-content:flex-end;gap:8px}
+.end button{padding:8px 14px}
+.primary,.primary:hover{background:#4f46e5}
+</style></head><body>
+<aside>
+  <div class="head"><b>AI Dock</b><button class="ib" data-a="collapse" data-i="side" title="Toggle sidebar"></button></div>
+  <nav></nav>
+  <button id="add">+<span>Add AI session</span></button>
+</aside>
+<main>
+  <header>
+    <button class="ib" data-a="nav" data-v="back" data-i="back" title="Back"></button>
+    <button class="ib" data-a="nav" data-v="forward" data-i="fwd" title="Forward"></button>
+    <button class="ib" data-a="nav" data-v="reload" data-i="reload" title="Reload (Ctrl+R)"></button>
+    <button class="ib" data-a="nav" data-v="home" data-i="home" title="Home"></button>
+    <span id="host"></span>
+    <select id="second" title="Right pane" hidden></select>
+    <button class="ib" id="split" data-a="split" data-i="split" title="Split view"></button>
+    <button class="ib" id="sleep" data-i="moon" title="Sleep this tab"></button>
+    <button class="ib" id="bell" data-a="notify" data-i="bell"></button>
+    <button class="ib" data-a="zoom" data-i="zoom" title="Zoom"></button>
+    <button class="ib" data-a="nav" data-v="external" data-i="ext" title="Open in browser"></button>
+  </header>
+  <div id="panes" hidden><i></i><i></i></div>
+</main>
+<div class="modal" hidden><form>
+  <h3>Add AI session</h3>
+  <div id="presets"></div>
+  <input id="n" placeholder="Name, e.g. ChatGPT (Work)" aria-label="Name" required>
+  <input id="u" placeholder="Web address" aria-label="Web address" required>
+  <input id="k" type="color" value="#6366f1" aria-label="Color">
+  <div class="end"><button type="button" id="cancel">Cancel</button><button class="primary">Add tab</button></div>
+</form></div>
+<script>
+const P={bell:'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M10 21h4',side:'M3 4h18v16H3zM9 4v16',back:'M15 18l-6-6 6-6',fwd:'M9 18l6-6-6-6',reload:'M21 12a9 9 0 1 1-3-6.7M21 3v6h-6',home:'M3 11l9-8 9 8v10H3z',split:'M3 4h18v16H3zM12 4v16',moon:'M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z',zoom:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5M8 11h6M11 8v6',ext:'M18 13v7H4V6h7M15 3h6v6M10 14L21 3',x:'M6 6l12 12M18 6L6 18'};
+const svg=n=>`<svg viewBox="0 0 24 24"><path d="${P[n]}"/></svg>`;
+const $=q=>document.querySelector(q);
+const el=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls||'';if(text)e.textContent=text;return e};
+let s;
+document.querySelectorAll('[data-i]').forEach(b=>b.innerHTML=svg(b.dataset.i));
+document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>dock.send(b.dataset.a,b.dataset.v));
+$('#sleep').onclick=()=>dock.send('sleep',s.target);
+$('#second').onchange=e=>dock.send('second',e.target.value);
+dock.on(next=>{
+  s=next;
+  document.body.classList.toggle('min',!!s.sidebarCollapsed);
+  const cur=s.services.find(x=>x.id===s.target);
+  document.documentElement.style.setProperty('--c',cur.color);
+  try{$('#host').textContent=new URL(s.url).hostname}catch{}
+  const bell=$('#bell');
+  bell.classList.toggle('on',s.notify!==false);
+  bell.title='Notifications: '+(s.notify!==false?'on':'off');
+  $('#split').classList.toggle('on',s.split);
+  $('#panes').hidden=$('#second').hidden=!s.split;
+  document.querySelectorAll('#panes i').forEach((p,i)=>p.classList.toggle('on',i===s.focused));
+  $('#second').replaceChildren(...s.services.filter(x=>x.id!==s.activeServiceId).map(x=>new Option(x.name,x.id,false,x.id===s.splitServiceId)));
+  $('nav').replaceChildren(...s.services.map((x,i)=>{
+    const on=x.id===s.activeServiceId||(s.split&&x.id===s.splitServiceId);
+    const row=el('div','tab'+(on?' on':'')+(s.ready.includes(x.id)?' ready':''));
+    row.style.setProperty('--t',x.color);
+    row.title=x.name+(i<9?' (Ctrl+'+(i+1)+')':'');
+    row.tabIndex=0;
+    const badge=el('span','badge'+(s.awake.includes(x.id)?' awake':''));
+    const letter=x.name[0].toUpperCase();
+    if(x.icon){const img=el('img');img.src=x.icon;img.alt='';img.onerror=()=>img.replaceWith(letter);badge.append(img)}else badge.append(letter);
+    row.append(badge,el('span','name',x.name));
+    for(const [a,icon,label] of [['sleep','moon','Sleep'],['remove','x','Remove']]){
+      const b=el('button','ib');b.innerHTML=svg(icon);b.title=label;
+      b.onclick=e=>{e.stopPropagation();dock.send(a,x.id)};
+      row.append(b);
+    }
+    row.onclick=()=>dock.send('switch',x.id);
+    row.onkeydown=e=>{if(e.key==='Enter'&&e.target===row)row.click()};
+    return row;
+  }));
+});
+async function dialog(open){
+  if(open){
+    for(const r of await dock.send('modal',true)){
+      const img=el('img','shot');img.src=r.src;
+      Object.assign(img.style,{left:r.x+'px',top:r.y+'px',width:r.width+'px',height:r.height+'px'});
+      document.body.append(img);
+    }
+  }else{
+    await dock.send('modal',false);
+    document.querySelectorAll('.shot').forEach(i=>i.remove());
+    $('form').reset();
+  }
+  $('.modal').hidden=!open;
+  if(open)$('#n').focus();
+}
+$('#add').onclick=()=>dialog(true);
+$('#cancel').onclick=()=>dialog(false);
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('.modal').hidden)dialog(false)});
+$('form').onsubmit=async e=>{e.preventDefault();const v={name:$('#n').value,url:$('#u').value,color:$('#k').value};await dialog(false);dock.send('add',v)};
+[['Perplexity','www.perplexity.ai','#20B2AA'],['DeepSeek','chat.deepseek.com','#4D6BFE'],['Grok','grok.com','#52525B'],['Copilot','copilot.microsoft.com','#0EA5E9'],['Mistral','chat.mistral.ai','#F97316'],['Poe','poe.com','#8B5CF6']].forEach(([name,url,color])=>{
+  const b=el('button','',name);b.type='button';
+  b.onclick=async()=>{await dialog(false);dock.send('add',{name,url,color})};
+  $('#presets').append(b);
+});
+dock.send('ready');
+</script></body></html>
