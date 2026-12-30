@@ -15,14 +15,14 @@ Desktop hub for AI web tools: one tab per service, separate logins, split view, 
 
 ## Download
 
-Grab an installer or portable build from the **[v1.2.1 release](https://github.com/AlvOps/ai-dock/releases/tag/v1.2.1)**:
+Grab an installer or portable build from the **[v1.3.0 release](https://github.com/AlvOps/ai-dock/releases/tag/v1.3.0)**:
 
 | Platform | File | Install |
 | --- | --- | --- |
 | Windows | `AI-Dock-Setup.exe` | Run the installer. |
 | Windows | `AI-Dock-Portable.exe` | Single file, no install. |
-| Linux | `AI.Dock-1.2.1.AppImage` | `chmod +x` and run. |
-| Debian/Ubuntu | `ai-dock_1.2.1_amd64.deb` | `sudo apt install ./ai-dock_1.2.1_amd64.deb` |
+| Linux | `AI.Dock-1.3.0.AppImage` | `chmod +x` and run. |
+| Debian/Ubuntu | `ai-dock_1.3.0_amd64.deb` | `sudo apt install ./ai-dock_1.3.0_amd64.deb` |
 
 ### Arch, CachyOS and other Arch-based systems
 
