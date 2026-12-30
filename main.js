@@ -233,9 +233,18 @@ else {
     win = new BrowserWindow({
       width: 1400, height: 880, minWidth: 940, minHeight: 620, backgroundColor: '#0b0d14', icon: ICON,
       titleBarStyle: 'hidden', titleBarOverlay: { color: '#121520', symbolColor: '#eef1f8', height: 50 },
-      webPreferences: { preload: path.join(__dirname, 'preload.js') }
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true
+      }
     });
-    ipcMain.handle('do', (_e, a, arg) => actions[a]?.(arg));
+    ipcMain.handle('do', (e, a, arg) => {
+      if (!e.senderFrame?.url.startsWith('file://')) return;
+      if (typeof a !== 'string' || !Object.prototype.hasOwnProperty.call(actions, a) || typeof actions[a] !== 'function') return;
+      return actions[a](arg);
+    });
     tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 18, height: 18 }));
     tray.on('click', () => win.show());
     shortcuts(win.webContents);
