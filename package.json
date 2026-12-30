@@ -16,6 +16,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "sign-in-preload.js",
       "renderer/**/*",
       "build/icon.png"
     ],

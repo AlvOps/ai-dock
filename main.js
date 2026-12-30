@@ -11,6 +11,17 @@ const DEFAULTS = [
   ['museai', 'Muse', 'https://muse.ai/', '#8B5CF6']
 ].map(([id, name, url, color]) => ({ id, name, url, color }));
 
+// Google refuses sign-in when the user agent claims plain Chrome but client hints and
+// navigator.userAgentData do not. On its sign-in hosts, present Electron's real user agent.
+const GOOGLE_SIGN_IN = ['accounts.google.com', 'accounts.youtube.com'];
+let nativeUA;
+
+function identifyToGoogle(ses) {
+  ses.webRequest.onBeforeSendHeaders({ urls: GOOGLE_SIGN_IN.map((h) => `https://${h}/*`) }, ({ requestHeaders }, cb) => {
+    cb({ requestHeaders: { ...requestHeaders, 'User-Agent': nativeUA } });
+  });
+}
+
 let win, tray, st, quitting = false, modal = false, focused = 0;
 const views = new Map();
 const ready = new Set(), watch = new Map();
@@ -78,7 +89,11 @@ function shortcuts(wc) {
 function view(id) {
   if (views.has(id)) return views.get(id);
   const s = svc(id);
-  const prefs = { partition: 'persist:' + id, contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false };
+  const prefs = {
+    partition: 'persist:' + id, contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false,
+    preload: path.join(__dirname, 'sign-in-preload.js'),
+    additionalArguments: [`--google-hosts=${GOOGLE_SIGN_IN}`, `--native-ua=${encodeURIComponent(nativeUA)}`]
+  };
   const v = new WebContentsView({ webPreferences: prefs });
   const wc = v.webContents;
   v.setBackgroundColor('#0b0d14');
@@ -98,6 +113,7 @@ function view(id) {
   wc.on('did-navigate-in-page', push);
   wc.on('page-favicon-updated', (_e, urls) => { if (urls[0]) { s.icon = urls[0]; save(); push(); } });
   shortcuts(wc);
+  identifyToGoogle(wc.session);
   wc.loadURL(s.url);
   win.contentView.addChildView(v);
   views.set(id, v);
@@ -227,7 +243,8 @@ else {
   app.on('before-quit', () => { quitting = true; });
   app.on('window-all-closed', () => app.quit());
   app.whenReady().then(() => {
-    app.userAgentFallback = app.userAgentFallback.replace(/\s(Electron|ai-dock|AIDock)\/\S+/gi, '');
+    nativeUA = app.userAgentFallback;
+    app.userAgentFallback = nativeUA.replace(/\s(Electron|ai-dock|AIDock)\/\S+/gi, '');
     Menu.setApplicationMenu(null);
     load();
     win = new BrowserWindow({

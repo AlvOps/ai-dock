@@ -11,6 +11,7 @@ Desktop hub for AI web tools: one tab per service, separate logins, split view, 
 - **Sleep and remove** — sleep a background tab to free memory (session is kept), or remove it and wipe its stored login and site data.
 - **Tray icon** — closing the window hides it to the tray; the tray menu switches services or quits.
 - **Per-tab navigation** — back, forward, reload, home, zoom, open in default browser, and an external-link guard that opens unknown URLs outside the app while keeping same-site links and OAuth popups in a window.
+- **Google sign-in** — on Google's sign-in pages the app identifies itself as Electron, because Google rejects a user agent that claims to be plain Chrome.
 
 ## Download
 
