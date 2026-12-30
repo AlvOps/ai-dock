@@ -3,7 +3,12 @@ const path = require('path');
 const fs = require('fs');
 
 const ICON = path.join(__dirname, 'build', 'icon.png');
-const OAUTH = ['accounts.google.com', 'appleid.apple.com', 'login.microsoftonline.com', 'login.live.com', 'github.com', 'auth0.com', 'okta.com'];
+const AUTH_SITES = ['appleid.apple.com', 'auth0.com', 'okta.com'];
+const SETTINGS = {
+  sideColor: '#121520', topColor: '#121520', accent: '', sidebarWidth: 232, col: 0.5, row: 0.5,
+  links: 'browser', closeToTray: true, sleepAfter: 0
+};
+const TOP = 52, MIN_SIDE = 68, GAP = 6;
 const DEFAULTS = [
   ['gemini', 'Gemini', 'https://gemini.google.com/', '#4285F4'],
   ['chatgpt', 'ChatGPT', 'https://chatgpt.com/', '#10A37F'],
@@ -22,9 +27,9 @@ function identifyToGoogle(ses) {
   });
 }
 
-let win, tray, st, quitting = false, modal = false, focused = 0;
+let win, tray, st, quitting = false, modal = false, focused = 0, saveTimer;
 const views = new Map();
-const ready = new Set(), watch = new Map();
+const ready = new Set(), watch = new Map(), seen = new Map();
 const watching = (id) => win.isFocused() && views.get(id)?.getVisible();
 
 function announce(id) {
@@ -41,6 +46,8 @@ function announce(id) {
 // A reply counts as finished when page text grew for a few seconds, then stayed still for 5.
 async function poll() {
   for (const [id, v] of views) {
+    if (v.getVisible() || ready.has(id) || watch.get(id)?.grew) seen.set(id, Date.now());
+    else if (st.settings.sleepAfter && Date.now() - (seen.get(id) || Date.now()) > st.settings.sleepAfter * 60000) { drop(id); push(); continue; }
     if (v.webContents.isLoading()) continue;
     const len = await v.webContents.executeJavaScript('document.body?.textContent.length || 0').catch(() => 0);
     if (!views.has(id)) continue;
@@ -57,29 +64,67 @@ async function poll() {
 }
 const store = () => path.join(app.getPath('userData'), 'aidock-state.json');
 const svc = (id) => st.services.find((s) => s.id === id);
-const splitting = () => Boolean(st.splitEnabled && svc(st.splitServiceId) && st.splitServiceId !== st.activeServiceId);
-const target = () => (splitting() && focused ? st.splitServiceId : st.activeServiceId);
+const target = () => st.panes[focused];
+const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+const sideWidth = () => (st.sidebarCollapsed ? MIN_SIDE : st.settings.sidebarWidth);
 const openWeb = (url) => { if (/^https?:/i.test(url)) shell.openExternal(url); };
 
 function load() {
   try { st = JSON.parse(fs.readFileSync(store(), 'utf8')); } catch {}
-  if (!st?.services?.length) st = { services: DEFAULTS, activeServiceId: 'gemini' };
+  if (!st?.services?.length) st = { services: DEFAULTS };
+  st.settings = { ...SETTINGS, ...st.settings };
+  if (!Array.isArray(st.panes)) { // state written by 1.3 and older
+    st.panes = [st.activeServiceId, ...(st.splitEnabled ? [st.splitServiceId] : [])];
+    for (const k of ['activeServiceId', 'splitEnabled', 'splitServiceId']) delete st[k];
+  }
+  st.panes = st.panes.map((id, i, all) => (svc(id) && all.indexOf(id) === i ? id : null)).slice(0, 4);
+  if (![1, 2, 4].includes(st.panes.length)) st.panes = st.panes.slice(0, 1);
+  if (st.panes.length < 2) st.panes = [st.panes[0] || st.services[0].id];
+}
+
+// Last two labels, or three for suffixes such as co.uk.
+function site(host) {
+  const p = host.split('.');
+  return p.slice(p.length > 2 && p.at(-1).length === 2 && p.at(-2).length <= 3 ? -3 : -2).join('.');
+}
+
+// Sign-in pages stay in the app: finished in another browser, the login would never reach the tab.
+function isAuth(u) {
+  return AUTH_SITES.some((h) => u.hostname === h || u.hostname.endsWith('.' + h)) ||
+    /^(auth|oauth|login|signin|sso|accounts?)\d*\./.test(u.hostname) ||
+    /(^|\/)(oauth2?|authorize|saml2?|sso)(\/|$)/i.test(u.pathname) ||
+    (u.hostname === 'github.com' && /^\/(login|sessions?)(\/|$)/.test(u.pathname));
+}
+
+function linkRules(wc, home, prefs) {
+  wc.setWindowOpenHandler(({ url, disposition }) => {
+    const u = URL.parse(url);
+    if (!u) return { action: 'deny' };
+    const popup = u.origin === new URL(home).origin && disposition === 'new-window';
+    if (isAuth(u) || popup || (st.settings.links === 'app' && /^https?:$/.test(u.protocol))) {
+      return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 680, autoHideMenuBar: true, webPreferences: prefs } };
+    }
+    openWeb(url);
+    return { action: 'deny' };
+  });
+  wc.on('did-create-window', (child) => linkRules(child.webContents, home, prefs));
 }
 
 function push() {
   if (!win || win.isDestroyed()) return;
   for (const id of ready) if (watching(id)) ready.delete(id);
   const url = views.get(target())?.webContents.getURL() || svc(target())?.url;
-  win.webContents.send('state', { ...st, split: splitting(), focused, target: target(), awake: [...views.keys()], ready: [...ready], url });
+  win.webContents.send('state', { ...st, focused, rects: modal ? [] : rects(), side: sideWidth(), version: app.getVersion(), target: target(), awake: [...views.keys()], ready: [...ready], url });
 }
 
 function shortcuts(wc) {
   wc.on('before-input-event', (e, i) => {
     if (i.type !== 'keyDown' || !i.control || i.alt) return;
     const n = st.services.length;
-    const cur = st.services.findIndex((s) => s.id === st.activeServiceId);
+    const cur = st.services.findIndex((s) => s.id === target());
     if (i.key >= '1' && i.key <= '9' && st.services[i.key - 1]) actions.switch(st.services[i.key - 1].id);
-    else if (i.key === 'Tab') actions.switch(st.services[(cur + (i.shift ? n - 1 : 1)) % n].id);
+    else if (i.key === 'Tab') actions.switch(st.services[(cur + (i.shift ? n - 1 : 1) + n) % n].id);
+    else if (i.key === ',') win.webContents.send('settings');
     else if (i.key.toLowerCase() === 'r') actions.nav('reload');
     else return;
     e.preventDefault();
@@ -97,18 +142,18 @@ function view(id) {
   const v = new WebContentsView({ webPreferences: prefs });
   const wc = v.webContents;
   v.setBackgroundColor('#0b0d14');
-  wc.setWindowOpenHandler(({ url }) => {
-    try {
-      const u = new URL(url);
-      if (u.origin === new URL(s.url).origin || OAUTH.some((h) => u.hostname === h || u.hostname.endsWith('.' + h))) {
-        return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 680, autoHideMenuBar: true, webPreferences: prefs } };
-      }
-    } catch {}
-    openWeb(url);
-    return { action: 'deny' };
+  linkRules(wc, s.url, prefs);
+  // A plain link to another site would replace the chat, so hand it to the browser too.
+  wc.on('will-navigate', (e) => {
+    const from = URL.parse(wc.getURL()), to = URL.parse(e.url);
+    if (!e.isMainFrame || st.settings.links === 'app' || !from || !to || !/^https?:$/.test(to.protocol)) return;
+    const own = site(new URL(s.url).hostname);
+    if (site(from.hostname) !== own || isAuth(from) || site(to.hostname) === own || isAuth(to)) return;
+    e.preventDefault();
+    openWeb(e.url);
   });
   wc.on('context-menu', () => Menu.buildFromTemplate([{ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }]).popup({ window: win }));
-  wc.on('focus', () => { focused = splitting() && id === st.splitServiceId ? 1 : 0; push(); });
+  wc.on('focus', () => { if (st.panes.includes(id)) focused = st.panes.indexOf(id); push(); });
   wc.on('did-navigate', push);
   wc.on('did-navigate-in-page', push);
   wc.on('page-favicon-updated', (_e, urls) => { if (urls[0]) { s.icon = urls[0]; save(); push(); } });
@@ -120,20 +165,37 @@ function view(id) {
   return v;
 }
 
-function layout() {
+// Pane frames in window coordinates; the renderer draws borders and dividers from the same numbers.
+function rects() {
   const { width, height } = win.getContentBounds();
-  const x = st.sidebarCollapsed ? 68 : 232;
-  const ids = modal ? [] : splitting() ? [st.activeServiceId, st.splitServiceId] : [st.activeServiceId];
-  const w = Math.floor((width - x) / (ids.length || 1));
-  const pad = ids.length > 1 ? 2 : 0;
-  ids.forEach((id, i) => view(id).setBounds({ x: x + i * w + pad, y: 52 + pad, width: w - 2 * pad, height: height - 52 - 2 * pad }));
-  for (const [id, v] of views) v.setVisible(ids.includes(id));
+  const x = sideWidth(), w = width - x, h = height - TOP, n = st.panes.length;
+  const { col, row } = st.settings;
+  const w1 = n > 1 ? Math.round((w - GAP) * col) : w, h1 = n > 2 ? Math.round((h - GAP) * row) : h;
+  return st.panes.map((_, i) => {
+    const right = i % 2, low = i > 1;
+    return { x: x + (right ? w1 + GAP : 0), y: TOP + (low ? h1 + GAP : 0), width: right ? w - w1 - GAP : w1, height: low ? h - h1 - GAP : h1 };
+  });
 }
 
-const save = () => fs.writeFileSync(store(), JSON.stringify(st, null, 2));
+function layout() {
+  const inset = st.panes.length > 1 ? 2 : 0;
+  if (!modal) rects().forEach((r, i) => {
+    if (st.panes[i]) view(st.panes[i]).setBounds({ x: r.x + inset, y: r.y + inset, width: r.width - 2 * inset, height: r.height - 2 * inset });
+  });
+  for (const [id, v] of views) v.setVisible(!modal && st.panes.includes(id));
+}
+
+function save() { clearTimeout(saveTimer); fs.writeFileSync(store(), JSON.stringify(st, null, 2)); }
+const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); };
+
+function titleBar() {
+  const c = st.settings.topColor, [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  win.setTitleBarOverlay?.({ color: c, symbolColor: r * 0.3 + g * 0.59 + b * 0.11 > 140 ? '#14161f' : '#eef1f8', height: TOP - 2 });
+}
 
 function trayMenu() {
   tray?.setContextMenu(Menu.buildFromTemplate([
+    { label: `AI Dock ${app.getVersion()}`, enabled: false },
     { label: 'Show AI Dock', click: () => win.show() },
     { type: 'separator' },
     ...st.services.map((s) => ({ label: s.name, click: () => { win.show(); actions.switch(s.id); } })),
@@ -152,17 +214,56 @@ function drop(id) {
   views.delete(id);
   ready.delete(id);
   watch.delete(id);
+  seen.delete(id);
+}
+
+// Empty a pane. A lone pane always needs a tab, so give it another one.
+function vacate(id) {
+  const i = st.panes.indexOf(id);
+  if (i < 0) return;
+  const rest = st.services.filter((s) => s.id !== id && !st.panes.includes(s.id));
+  st.panes[i] = (rest.find((s) => views.has(s.id)) || (st.panes.length === 1 && rest[0]) || {}).id || null;
 }
 
 const actions = {
   ready: () => update(),
   switch(id) {
     if (!svc(id)) return;
-    if (st.splitServiceId === id) st.splitServiceId = st.activeServiceId;
-    st.activeServiceId = id;
-    focused = 0;
+    if (st.panes.includes(id)) focused = st.panes.indexOf(id);
+    else st.panes[focused] = id;
+    update();
+    views.get(id)?.webContents.focus();
+  },
+  pane(i) { if (i in st.panes) { focused = i; push(); } },
+  panes(n) {
+    if (![1, 2, 4].includes(n)) return;
+    const next = st.panes.slice(0, n);
+    if (focused >= n) { next[n - 1] = st.panes[focused]; focused = n - 1; }
+    const free = st.services.map((s) => s.id).filter((id) => !next.includes(id)).sort((a, b) => views.has(b) - views.has(a));
+    while (next.length < n) next.push(null);
+    st.panes = next.map((id) => id || free.shift() || null);
     update();
   },
+  sidebar(px) {
+    st.sidebarCollapsed = px < 130;
+    if (!st.sidebarCollapsed) st.settings.sidebarWidth = Math.round(clamp(px, 170, 420));
+    layout(); push(); saveSoon();
+  },
+  divide({ col, row }) {
+    if (Number.isFinite(col)) st.settings.col = clamp(col, 0.2, 0.8);
+    if (Number.isFinite(row)) st.settings.row = clamp(row, 0.2, 0.8);
+    layout(); push(); saveSoon();
+  },
+  set(patch) {
+    const color = (v) => /^#[0-9a-f]{6}$/i.test(v), ok = {
+      sideColor: color, topColor: color, accent: (v) => v === '' || color(v),
+      links: (v) => ['browser', 'app'].includes(v), closeToTray: (v) => typeof v === 'boolean', sleepAfter: (v) => [0, 30, 60, 180].includes(v)
+    };
+    for (const [k, v] of Object.entries(patch || {})) if (Object.hasOwn(ok, k) && ok[k](v)) st.settings[k] = v;
+    titleBar(); push(); saveSoon();
+  },
+  reset() { st.settings = { ...SETTINGS }; st.notify = true; st.sidebarCollapsed = false; titleBar(); update(); },
+  releases() { openWeb('https://github.com/AlvOps/ai-dock/releases'); },
   add({ name, url, color }) {
     const full = /^https?:\/\//i.test(url.trim()) ? url.trim() : 'https://' + url.trim();
     try { new URL(full); } catch { return; }
@@ -180,29 +281,17 @@ const actions = {
     if (response !== 1) return;
     drop(id);
     st.services = st.services.filter((s) => s.id !== id);
-    if (st.activeServiceId === id) st.activeServiceId = st.services[0].id;
-    if (st.splitServiceId === id) st.splitEnabled = false;
+    vacate(id);
     await session.fromPartition('persist:' + id).clearStorageData();
     update();
   },
   sleep(id) {
     if (st.services.length < 2) return;
     drop(id);
-    if (st.splitServiceId === id) st.splitEnabled = false;
-    if (st.activeServiceId === id) st.activeServiceId = (st.services.find((s) => views.has(s.id)) || st.services.find((s) => s.id !== id)).id;
-    focused = 0;
+    vacate(id);
     update();
   },
   notify() { st.notify = st.notify === false; update(); },
-  split() {
-    st.splitEnabled = !splitting();
-    if (!svc(st.splitServiceId) || st.splitServiceId === st.activeServiceId) {
-      st.splitServiceId = st.services.find((s) => s.id !== st.activeServiceId)?.id;
-    }
-    focused = 0;
-    update();
-  },
-  second(id) { st.splitServiceId = id; focused = 1; update(); },
   collapse() { st.sidebarCollapsed = !st.sidebarCollapsed; update(); },
   nav(a) {
     const wc = views.get(target())?.webContents;
@@ -233,6 +322,8 @@ const actions = {
     }
     modal = open;
     layout();
+    push();
+    if (!open) views.get(target())?.webContents.focus();
     return shots;
   }
 };
@@ -240,7 +331,7 @@ const actions = {
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { win?.show(); win?.focus(); });
-  app.on('before-quit', () => { quitting = true; });
+  app.on('before-quit', () => { quitting = true; if (saveTimer) save(); });
   app.on('window-all-closed', () => app.quit());
   app.whenReady().then(() => {
     nativeUA = app.userAgentFallback;
@@ -265,10 +356,11 @@ else {
     tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 18, height: 18 }));
     tray.on('click', () => win.show());
     shortcuts(win.webContents);
-    for (const ev of ['resize', 'maximize', 'unmaximize']) win.on(ev, layout);
+    for (const ev of ['resize', 'maximize', 'unmaximize']) win.on(ev, () => { layout(); push(); });
+    titleBar();
     win.on('focus', () => { win.flashFrame(false); push(); });
     poll();
-    win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); } });
+    win.on('close', (e) => { if (quitting) return; e.preventDefault(); if (st.settings.closeToTray) win.hide(); else app.quit(); });
     win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   });
 }
