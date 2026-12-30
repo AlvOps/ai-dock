@@ -12,6 +12,19 @@ Desktop hub for AI web tools: one tab per service, separate logins, split view, 
 - **Tray icon** — closing the window hides it to the tray; the tray menu switches services or quits.
 - **Per-tab navigation** — back, forward, reload, home, zoom, open in default browser, and an external-link guard that opens unknown URLs outside the app while keeping same-site links and OAuth popups in a window.
 
+## Download
+
+Grab an installer or portable build from the **[v1.2.0 release](https://github.com/AlvOps/ai-dock/releases/tag/v1.2.0)**:
+
+| Platform | File | Install |
+| --- | --- | --- |
+| Windows | `AI-Dock-Setup.exe` | Run the installer. |
+| Windows | `AI-Dock-Portable.exe` | Single file, no install. |
+| Linux | `AI.Dock-1.2.0.AppImage` | `chmod +x` and run. |
+| Debian/Ubuntu | `ai-dock_1.2.0_amd64.deb` | `sudo apt install ./ai-dock_1.2.0_amd64.deb` |
+
+All builds are produced by GitHub Actions from the tag (see `.github/workflows/release.yml`).
+
 ## Run
 
 Needs Node.js 22.12 or newer.
