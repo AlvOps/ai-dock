@@ -121,7 +121,8 @@ jobs:
           EOF
           cp -r /opt/ai-dock /tmp/elsewhere
           pacman -S --noconfirm nodejs
-          pacman -U --noconfirm https://github.com/AlvOps/ai-dock/releases/download/pacman/ai-dock-1.4.0-1-x86_64.pkg.tar.zst
+          curl -fsSL -o /tmp/ai-dock-1.4.0-1-x86_64.pkg.tar.zst https://github.com/AlvOps/ai-dock/releases/download/pacman/ai-dock-1.4.0-1-x86_64.pkg.tar.zst
+          pacman -U --noconfirm /tmp/ai-dock-1.4.0-1-x86_64.pkg.tar.zst
           pacman -Q ai-dock > /tmp/installed
           runuser -u builder -- env HOME=/home/builder timeout 120 xvfb-run -a bash /tmp/update.sh &
           for i in $(seq 60); do [ -e /tmp/ready ] && break; sleep 1; done
