@@ -44,7 +44,9 @@ Add this at the end of `/etc/pacman.conf` once:
 
 Then install with `sudo pacman -Syu ai-dock`. New versions arrive with your normal system updates. Packages are not signed; `TrustAll` applies to this repo only.
 
-Switching from the AppImage? A menu entry in your home folder wins over the packaged one and keeps starting the old version. Delete `~/.local/share/applications/ai-dock.desktop` and the AppImage; your tabs and logins stay.
+Switching from the AppImage? The Arch and Debian packages turn off its old menu and autostart entries (renamed to `.desktop.old`), so AI Dock always opens the packaged version. Your tabs and logins stay; you can delete the AppImage file.
+
+On Linux, starting AI Dock after an update also closes the old version if it is still in the tray.
 
 All builds are produced by GitHub Actions from the tag (see `.github/workflows/release.yml`).
 

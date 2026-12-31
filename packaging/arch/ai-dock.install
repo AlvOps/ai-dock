@@ -1,12 +1,5 @@
-# A personal menu entry wins over the packaged one, so an old AppImage would keep starting.
 post_install() {
-  local f
-  for f in /home/*/.local/share/applications/ai-dock.desktop; do
-    if grep -qis '^Exec=.*appimage' "$f"; then
-      echo "==> $f still starts an old AppImage instead of this package."
-      echo "    Delete that file to open the version you just installed."
-    fi
-  done
+  sh /opt/ai-dock/resources/retire-appimage.sh
 }
 
 post_upgrade() {

@@ -81,9 +81,11 @@ jobs:
           printf '\n[alvops]\nSigLevel = Optional TrustAll\nServer = file://%s/repo\n' "$PWD" >> /etc/pacman.conf
           old=/home/builder/.local/share/applications
           mkdir -p $old
-          echo 'Exec=/home/builder/ai-dock.AppImage %U' > $old/ai-dock.desktop
-          pacman -Sy --noconfirm alvops/ai-dock xorg-server-xvfb desktop-file-utils | tee install.log
-          grep -q 'still starts an old AppImage' install.log
+          echo 'Exec=/home/builder/.local/bin/ai-dock.AppImage --no-sandbox %U' > $old/ai-dock.desktop
+          echo 'Exec=/usr/bin/other %U' > $old/other.desktop
+          chown -R builder /home/builder
+          pacman -Sy --noconfirm alvops/ai-dock xorg-server-xvfb desktop-file-utils
+          test ! -e $old/ai-dock.desktop -a -f $old/ai-dock.desktop.old -a -f $old/other.desktop
           pacman -Qkk ai-dock
           desktop-file-validate /usr/share/applications/ai-dock.desktop
           test -f /usr/share/icons/hicolor/*/apps/ai-dock.png
@@ -93,14 +95,60 @@ jobs:
           test "$status" = 124
           test -f "$(find /home/builder/.config -name aidock-state.json | head -1)"
 
+      - name: Updating and starting again replaces the old version
+        run: |
+          cat > /tmp/update.sh <<'EOF'
+          set -e
+          holder() { readlink ~/.config/ai-dock/SingletonLock | sed 's/.*-//'; }
+          start() { "$@" --no-sandbox > /dev/null 2>&1 & sleep 7; }
+          start /opt/ai-dock/ai-dock; first=$(holder); kill -0 "$first"
+          start /opt/ai-dock/ai-dock; test "$(holder)" = "$first"
+          echo "same version: kept $first"
+          touch /tmp/ready; while [ -e /tmp/ready ]; do sleep 1; done
+          readlink "/proc/$first/exe" | grep deleted
+          start /opt/ai-dock/ai-dock; second=$(holder); test "$second" != "$first"; if kill -0 "$first" 2> /dev/null; then exit 1; fi; kill -0 "$second"
+          echo "updated: $first replaced by $second"
+          start /tmp/elsewhere/ai-dock; third=$(holder); test "$third" != "$second"; if kill -0 "$second" 2> /dev/null; then exit 1; fi
+          echo "other copy: $second replaced by $third"
+          kill "$third"
+          EOF
+          cp -r /opt/ai-dock /tmp/elsewhere
+          runuser -u builder -- env HOME=/home/builder timeout 120 xvfb-run -a bash /tmp/update.sh &
+          for i in $(seq 60); do [ -e /tmp/ready ] && break; sleep 1; done
+          pacman -S --noconfirm alvops/ai-dock
+          rm /tmp/ready
+          wait $!
+
       - uses: actions/upload-artifact@v4
         with:
           name: pacman-repo
           path: repo/*
           if-no-files-found: error
 
+  debian:
+    needs: build
+    runs-on: ubuntu-latest
+    container: debian:stable
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-ubuntu-latest
+
+      - name: Install and check the old AppImage entry is turned off
+        run: |
+          useradd -m tester
+          old=/home/tester/.local/share/applications
+          mkdir -p $old
+          echo 'Exec=/home/tester/AI-Dock-1.2.1.AppImage %U' > $old/ai-dock.desktop
+          echo 'Exec=/usr/bin/other %U' > $old/other.desktop
+          chown -R tester /home/tester
+          apt-get update -q
+          apt-get install -qy ./*.deb
+          test ! -e $old/ai-dock.desktop -a -f $old/ai-dock.desktop.old -a -f $old/other.desktop
+          test -x /usr/bin/ai-dock -a -f /usr/share/applications/ai-dock.desktop
+
   release:
-    needs: [build, pacman]
+    needs: [build, pacman, debian]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
