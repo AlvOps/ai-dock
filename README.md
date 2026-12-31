@@ -1,6 +1,6 @@
 # AI Dock
 
-Desktop hub for AI web tools: one tab per service, separate logins, split view, and a glow plus notification when a reply finishes. Built with Electron.
+Desktop hub for AI web tools: one tab per service, separate logins, split view, a glow plus notification when a reply finishes, and an encrypted file to take your logins from one computer to another. Built with Electron.
 
 ![Opening two, then four sessions, resizing the panes, closing and restoring a tab, and changing the theme](docs/demo.gif)
 
@@ -27,14 +27,14 @@ Desktop hub for AI web tools: one tab per service, separate logins, split view, 
 
 ## Download
 
-Grab an installer or portable build from the **[v1.7.0 release](https://github.com/AlvOps/ai-dock/releases/tag/v1.7.0)**:
+Grab an installer or portable build from the **[latest release](https://github.com/AlvOps/ai-dock/releases/latest)**:
 
 | Platform | File | Install |
 | --- | --- | --- |
 | Windows | `AI-Dock-Setup.exe` | Run the installer. |
 | Windows | `AI-Dock-Portable.exe` | Single file, no install. |
-| Linux | `AI.Dock-1.7.0.AppImage` | `chmod +x` and run. |
-| Debian/Ubuntu | `ai-dock_1.7.0_amd64.deb` | `sudo apt install ./ai-dock_1.7.0_amd64.deb` |
+| Linux | `AI.Dock-….AppImage` | `chmod +x` and run. |
+| Debian/Ubuntu | `ai-dock_…_amd64.deb` | `sudo apt install ./ai-dock_*_amd64.deb` |
 
 Updating keeps your tabs and logins. Starting AI Dock after an update also closes an older version that is still in the tray.
 
@@ -49,7 +49,6 @@ Add this at the end of `/etc/pacman.conf` once:
 Then install with `sudo pacman -Syu ai-dock`. New versions arrive with your normal system updates. Packages are not signed; `TrustAll` applies to this repo only.
 
 Switching from the AppImage? The Arch and Debian packages turn off its old menu and autostart entries (renamed to `.desktop.old`), so AI Dock always opens the packaged version. Your tabs and logins stay; you can delete the AppImage file.
-
 
 All builds are produced by GitHub Actions from the tag (see `.github/workflows/release.yml`).
 
@@ -86,13 +85,27 @@ Wiping works on this computer only. To end your sessions on other devices, use t
 
 ## Moving to another computer
 
-1. On the old computer, open **Settings → Export…**, confirm the warning, choose the tabs and set a password of at least 12 characters. AI Dock restarts to copy them. Confirm the second warning to create the `.aidock` file.
-2. Take the file to the new computer, for example on a USB stick, and open **Settings → Import…**. The tabs are added next to the ones already there.
-3. Delete the file.
+Take your tabs to another computer and keep them signed in. It works between Linux and Windows, in both directions, with AI Dock 2.0 or newer on both.
+
+| 1. Export warning | 2. Final check | 3. Import |
+| --- | --- | --- |
+| ![Warning that the file works like a set of keys](docs/export-warning.png) | ![List of the logins going into the file, with a checkbox to confirm](docs/export-check.png) | ![List of the tabs about to be added](docs/import.png) |
+
+**On the old computer**
+
+1. Open **Settings → Export…** and confirm the first warning. AI Dock restarts, because it can only copy tabs that are not running.
+2. Choose the tabs and set a password of at least 12 characters.
+3. Check the list of logins, confirm the second warning and save the `.aidock` file. You stay signed in here.
+
+**On the new computer**
+
+1. Bring the file over, for example on a USB stick.
+2. Open **Settings → Import…**, enter the password and confirm the list. The tabs are added next to the ones already there.
+3. Delete the file from both computers and the USB stick.
 
 **Treat the file like a set of keys.** Anyone who has it and its password can use those accounts without your account password or two-step code. It is always encrypted (AES-256-GCM, with a scrypt key made from your password), and a lost password cannot be recovered.
 
-It is a copy, not a sync. Some sites may ask you to sign in again when they notice a new computer, and signing out on one computer can sign out the other. The new computer needs the same version of AI Dock or a newer one.
+It is a copy, not a sync. Some sites may ask you to sign in again when they notice a new computer, and signing out on one computer can sign out the other. If the versions differ, the new computer needs the newer one.
 
 ## Data
 
