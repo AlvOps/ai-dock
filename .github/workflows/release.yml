@@ -31,9 +31,17 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Test that wiping a session signs out one tab only
+      - name: Test wiping, exporting and importing sessions
         shell: bash
+        env:
+          TRANSFER_FILE: sessions-${{ runner.os }}.aidock
         run: if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a npm test -- --no-sandbox; else npm test; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sessions-${{ runner.os }}
+          path: sessions-*.aidock
+          retention-days: 1
 
       - name: Build
         run: npm run ${{ matrix.script }} -- --publish never
@@ -49,6 +57,57 @@ jobs:
             dist/*.deb
             dist/*.exe
           if-no-files-found: error
+
+  # A file made on one system has to sign in on the other one, and the packaged apps have to restart to export.
+  move:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, from: Windows }
+          - { os: windows-latest, from: Linux }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: sessions-${{ matrix.from }}
+      - name: Import the sessions exported on ${{ matrix.from }}
+        env:
+          TRANSFER_FILE: sessions-${{ matrix.from }}.aidock
+        run: |
+          test -f "$TRANSFER_FILE"
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a node test/transfer.js --no-sandbox; else node test/transfer.js; fi
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-${{ matrix.os }}
+          path: new
+      - name: Restart the AppImage to export
+        if: runner.os == 'Linux'
+        run: |
+          app=$(find "$PWD/new" -name '*.AppImage'); chmod +x "$app"
+          xvfb-run -a node test/relaunch.js "$app" --no-sandbox
+      - name: Restart the portable app and the installed one to export
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node test/relaunch.js (Get-ChildItem new -Recurse -Filter AI-Dock-Portable.exe).FullName
+          if ($LASTEXITCODE) { throw 'portable' }
+          Get-Process 'AI Dock', 'AI-Dock-Portable' -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 5
+          Start-Process (Get-ChildItem new -Recurse -Filter AI-Dock-Setup.exe).FullName /S -Wait
+          Get-Process 'AI Dock' -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 5
+          node test/relaunch.js (Get-ChildItem "$env:LOCALAPPDATA/Programs", $env:ProgramFiles -Recurse -Filter 'AI Dock.exe' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          if ($LASTEXITCODE) { throw 'installed' }
 
   # Arch package plus a pacman database, installed and started on a clean Arch before anything is published.
   pacman:
@@ -212,7 +271,7 @@ jobs:
           test -x /usr/bin/ai-dock -a -f /usr/share/applications/ai-dock.desktop
 
   release:
-    needs: [build, pacman, debian, windows]
+    needs: [build, move, pacman, debian, windows]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:

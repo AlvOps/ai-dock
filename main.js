@@ -1,7 +1,9 @@
 const { app, BrowserWindow, WebContentsView, Tray, Menu, ipcMain, shell, session, webContents, dialog, nativeImage, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const takeOver = require('./replace-old');
+const sessionFile = require('./session-file');
 
 const ICON = path.join(__dirname, 'build', 'icon.png');
 const AUTH_SITES = ['appleid.apple.com', 'auth0.com', 'okta.com'];
@@ -36,9 +38,12 @@ function keepLogins(ses) {
   ses.cookies.on('changed', () => { timer ||= setTimeout(flush, 1000); });
 }
 
-let win, tray, st, toast, noticeTimer, quitting = false, modal = false, focused = 0, saveTimer;
+let win, tray, st, toast, noticeTimer, incoming, quitting = false, modal = false, focused = 0, saveTimer;
 const views = new Map();
 const kept = new Set(), wiping = new Set();
+// Exporting copies the tabs' files, which a loaded tab keeps open. So the app starts again in this
+// mode, where no tab loads until the export is over.
+let exporting = process.argv.includes('--export-sessions');
 const ready = new Set(), watch = new Map(), seen = new Map();
 const watching = (id) => win.isFocused() && views.get(id)?.getVisible();
 
@@ -139,7 +144,7 @@ function push() {
   if (!win || win.isDestroyed()) return;
   for (const id of ready) if (watching(id)) ready.delete(id);
   const url = views.get(target())?.webContents.getURL() || svc(target())?.url;
-  win.webContents.send('state', { ...st, focused, rects: modal ? [] : rects(), side: sideWidth(), version: app.getVersion(), target: target(), awake: [...views.keys()], ready: [...ready], toast, url });
+  win.webContents.send('state', { ...st, focused, rects: modal ? [] : rects(), side: sideWidth(), version: app.getVersion(), target: target(), awake: [...views.keys()], ready: [...ready], toast, exporting, url });
 }
 
 function shortcuts(wc) {
@@ -282,6 +287,14 @@ async function wipeSession(id) {
   }
 }
 
+const partitionDir = (id) => path.join(app.getPath('userData'), 'Partitions', id.toLowerCase());
+// Cookies sit in the partition itself or in its Network folder, depending on the system.
+function cookieDir() {
+  const all = path.join(app.getPath('userData'), 'Partitions');
+  const has = (sub) => fs.existsSync(all) && fs.readdirSync(all).some((p) => fs.existsSync(path.join(all, p, sub, 'Cookies')));
+  return has('Network') || (process.platform === 'win32' && !has('')) ? 'Network' : '';
+}
+
 // Empty a pane. A lone pane shows another tab if there is one.
 function vacate(id) {
   const i = st.panes.indexOf(id);
@@ -372,6 +385,60 @@ const actions = {
       refocus();
     }
   },
+  startExport() {
+    const args = process.argv.slice(1).filter((a) => a !== '--export-sessions');
+    app.relaunch({ args: [...args, '--export-sessions'], execPath: process.env.APPIMAGE || process.env.PORTABLE_EXECUTABLE_FILE || process.execPath });
+    app.quit();
+  },
+  async saveExport({ ids, password }) {
+    if (!exporting || views.size) return { error: 'Start the export from Settings.' };
+    const tabs = st.services.filter((s) => ids.includes(s.id));
+    if (!tabs.length) return { error: 'Choose at least one tab.' };
+    const { filePath, canceled } = await dialog.showSaveDialog(win, {
+      defaultPath: path.join(app.getPath('documents'), 'my-sessions.aidock'), filters: [{ name: 'AI Dock sessions', extensions: ['aidock'] }]
+    });
+    if (canceled) return { canceled: true };
+    try {
+      const data = await sessionFile.pack(tabs.map(({ id, name, url, color, icon }) => ({ tab: { name, url, color, icon }, files: sessionFile.collect(partitionDir(id)) })),
+        { version: app.getVersion(), chrome: parseInt(process.versions.chrome, 10) }, password);
+      fs.writeFileSync(filePath, data, { mode: 0o600 });
+      return { file: path.basename(filePath) };
+    } catch (e) { return { error: e.message }; }
+  },
+  endExport() { exporting = false; },
+  async chooseImport() {
+    const { filePaths } = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'AI Dock sessions', extensions: ['aidock'] }] });
+    incoming = filePaths[0] && { path: filePaths[0] };
+    return incoming && path.basename(incoming.path);
+  },
+  async readImport(password) {
+    try {
+      const data = await sessionFile.unpack(fs.readFileSync(incoming.path), password);
+      if (data.chrome > parseInt(process.versions.chrome, 10)) return { error: `This file comes from AI Dock ${data.version}. Update this computer first.` };
+      incoming.tabs = data.tabs.map(({ tab, files }) => ({ files, tab: {
+        id: 'svc_' + crypto.randomUUID(), name: String(tab.name).slice(0, 80), url: tab.url, color: isColor(tab.color) ? tab.color : '#6366f1',
+        ...(/^https?:$/.test(URL.parse(tab.icon)?.protocol) && { icon: tab.icon })
+      } })).filter(({ tab }) => validService(tab));
+      return { tabs: incoming.tabs.map(({ tab }) => tab) };
+    } catch (e) { return { error: e.message }; }
+  },
+  // Always adds new tabs, each with a partition nobody has used, so nothing here is overwritten.
+  importTabs() {
+    if (!incoming?.tabs?.length) return { error: 'There is nothing to import.' };
+    try {
+      for (const { tab, files } of incoming.tabs) sessionFile.restore(partitionDir(tab.id), files, cookieDir());
+    } catch (e) {
+      for (const { tab } of incoming.tabs) fs.rmSync(partitionDir(tab.id), { recursive: true, force: true });
+      return { error: `Could not import: ${e.message}` };
+    }
+    const tabs = incoming.tabs.map(({ tab }) => tab);
+    incoming = null;
+    st.services.push(...tabs);
+    st.panes[focused] = tabs[0].id;
+    update();
+    return { count: tabs.length };
+  },
+  cancelImport() { incoming = null; },
   dismiss() { notice(null); push(); },
   menu(id) {
     if (!svc(id)) return;
@@ -436,6 +503,7 @@ else {
     app.userAgentFallback = nativeUA.replace(/\s(Electron|ai-dock|AIDock)\/\S+/gi, '');
     Menu.setApplicationMenu(null);
     load();
+    modal = exporting;
     win = new BrowserWindow({
       width: 1400, height: 880, minWidth: 940, minHeight: 620, backgroundColor: '#0b0d14', icon: ICON,
       titleBarStyle: 'hidden', titleBarOverlay: { color: '#121520', symbolColor: '#eef1f8', height: 50 },

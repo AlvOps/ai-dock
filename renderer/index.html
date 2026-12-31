@@ -81,7 +81,6 @@ small{font-size:12px}
 [hidden]{display:none!important}
 .shot{position:fixed;z-index:1}
 .modal{position:fixed;inset:0;z-index:2;background:#05070cbb;backdrop-filter:blur(8px);display:grid;place-items:center}
-form{width:420px;background:var(--s);border:1px solid var(--line);border-radius:16px;padding:22px;display:grid;gap:12px}
 #presets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 #presets button{border:1px solid var(--line);padding:8px}
 input{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}
@@ -111,15 +110,27 @@ input[type=color]{height:36px;padding:3px}
 input.sw{appearance:none;width:40px;height:23px;border-radius:20px;background:#3a4160;position:relative;flex:none;cursor:pointer;padding:0;border:0;transition:background .15s}
 input.sw:after{content:"";position:absolute;left:3px;top:3px;width:17px;height:17px;border-radius:50%;background:#fff;transition:transform .15s}
 input.sw:checked{background:#4f46e5}input.sw:checked:after{transform:translateX(17px)}
-#confirm{width:400px;margin:auto;padding:22px;background:var(--s);color:#eef1f8;border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 70px #000a;-webkit-app-region:no-drag}
-#confirm::backdrop{background:#05070cbb;backdrop-filter:blur(8px)}
-#confirm h3{font-size:17px}
+form.add{width:420px;background:var(--s);border:1px solid var(--line);border-radius:16px;padding:22px;display:grid;gap:12px}
+.box{width:400px;margin:auto;padding:22px;background:var(--s);color:#eef1f8;border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 70px #000a;-webkit-app-region:no-drag}
+#step{width:440px}
+#stepb{display:grid;gap:12px;margin-top:12px}
+#stepb p{margin:0}
+#stepe{color:#ff8f9c!important;margin:12px 0 0}#stepe:empty{display:none}
+#stepo:disabled{opacity:.45;cursor:default}
+.pick{display:grid;gap:2px;max-height:232px;overflow-y:auto;padding:6px;background:var(--bg);border:1px solid var(--line);border-radius:10px}
+.pick label,.pick div{display:flex;align-items:center;gap:10px;padding:6px 7px;border-radius:7px}.pick label{cursor:pointer}.pick label:hover{background:var(--h)}
+.pick span:last-child{min-width:0;overflow-wrap:anywhere}.pick small{display:block;color:var(--mut)}
+.pick input,.agree input{width:16px;height:16px;flex:none;accent-color:#4f46e5}
+.agree{display:flex;gap:10px;align-items:flex-start;line-height:1.45;cursor:pointer}.agree input{margin-top:1px}
+.warn{padding:11px 13px;background:#c8263c26;border:1px solid #c8263c80;border-radius:10px;color:#ffd9de!important}
+.box::backdrop{background:#05070cbb;backdrop-filter:blur(8px)}
+.box h3{font-size:17px}
 #who{display:flex;align-items:center;gap:12px;margin:16px 0;padding:11px 12px;background:var(--bg);border:1px solid var(--line);border-radius:10px}
 #who>span:last-child{min-width:0;overflow-wrap:anywhere;font-weight:600}
 #who small{display:block;margin-top:1px;color:var(--mut);font-weight:400}
-#confirm p{line-height:1.5;color:#c3cadb}
+.box p{line-height:1.5;color:#c3cadb}
 #confirm p+p{margin-top:8px;color:var(--mut)}
-#confirm .end{margin-top:20px}
+.box .end{margin-top:20px}
 .danger{background:#c8263c;color:#fff}.danger:hover{background:#d93249}
 @media (prefers-reduced-motion:reduce){input.sw,input.sw:after,#grip:after{transition:none}}
 </style></head><body>
@@ -160,9 +171,12 @@ input.sw:checked{background:#4f46e5}input.sw:checked:after{transform:translateX(
     <label class="row"><span>Keep running in the tray when closed</span><input type="checkbox" class="sw" data-set="closeToTray"></label>
     <label class="row"><span>Sleep hidden tabs<small>Frees memory. Logins are kept.</small></span><select data-set="sleepAfter"><option value="0">Never</option><option value="30">After 30 minutes</option><option value="60">After 1 hour</option><option value="180">After 3 hours</option></select></label>
   </div>
+  <div><h4>Move to another computer</h4>
+    <div class="row"><span>Take your tabs and logins with you<small>Saves them in one encrypted file. Works between Windows and Linux.</small></span><button class="plain" id="export">Export…</button><button class="plain" id="import">Import…</button></div>
+  </div>
   <div class="row"><span>AI Dock <b id="ver"></b></span><button class="plain" data-a="releases">Release notes</button><button class="plain" id="reset">Reset settings</button></div>
 </div></div>
-<div class="modal" hidden><form>
+<div class="modal" hidden><form class="add">
   <h3>Add AI session</h3>
   <div id="closed" hidden></div>
   <div id="presets"></div>
@@ -171,7 +185,13 @@ input.sw:checked{background:#4f46e5}input.sw:checked:after{transform:translateX(
   <label class="row"><span>Tab color</span><input id="k" type="color" value="#6366f1"></label>
   <div class="end"><button type="button" id="cancel">Cancel</button><button class="primary">Add tab</button></div>
 </form></div>
-<dialog id="confirm" role="alertdialog" aria-labelledby="ask" aria-describedby="what">
+<dialog id="step" class="box" aria-labelledby="stept"><form method="dialog">
+  <h3 id="stept"></h3>
+  <div id="stepb"></div>
+  <p id="stepe" role="alert"></p>
+  <div class="end"><button type="button" id="stepc">Cancel</button><button id="stepo"></button></div>
+</form></dialog>
+<dialog id="confirm" class="box" role="alertdialog" aria-labelledby="ask" aria-describedby="what">
   <h3 id="ask">Wipe this session?</h3>
   <div id="who"></div>
   <p id="what"></p>
@@ -358,18 +378,88 @@ async function cover(open){
 async function dialog(open){
   if(open&&!$('#settings').hidden)await settings(false);
   await cover(open);
-  if(!open)$('form').reset();
+  if(!open)$('.add').reset();
   $('.modal').hidden=!open;
   if(open)$('#n').focus();
 }
 $('#add').onclick=()=>dialog(true);
 $('#cancel').onclick=()=>dialog(false);
-addEventListener('keydown',e=>{if(e.key!=='Escape'||$('#confirm').open)return;if(!$('.modal').hidden)dialog(false);else settings(false)});
-$('form').onsubmit=async e=>{e.preventDefault();const v={name:$('#n').value,url:$('#u').value,color:$('#k').value};await dialog(false);dock.send('add',v)};
+addEventListener('keydown',e=>{if(e.key!=='Escape'||$('#confirm').open||$('#step').open)return;if(!$('.modal').hidden)dialog(false);else settings(false)});
+$('.add').onsubmit=async e=>{e.preventDefault();const v={name:$('#n').value,url:$('#u').value,color:$('#k').value};await dialog(false);dock.send('add',v)};
 [['Perplexity','www.perplexity.ai','#20B2AA'],['DeepSeek','chat.deepseek.com','#4D6BFE'],['Grok','grok.com','#52525B'],['Copilot','copilot.microsoft.com','#0EA5E9'],['Mistral','chat.mistral.ai','#F97316'],['Poe','poe.com','#8B5CF6']].forEach(([name,url,color])=>{
   const b=el('button','',name);b.type='button';
   b.onclick=async()=>{await dialog(false);dock.send('add',{name,url,color})};
   $('#presets').append(b);
 });
+// One question at a time. Resolves true when the main button's check passes, false on cancel or Esc.
+function step({title,body,ok,danger,cancel='Cancel',valid=()=>true,run=()=>''}){
+  const box=$('#step'),go=$('#stepo'),err=$('#stepe');
+  $('#stept').textContent=title;$('#stepb').replaceChildren(...body);
+  go.textContent=ok;go.className=danger?'danger':'primary';err.textContent='';
+  $('#stepc').textContent=cancel||'';$('#stepc').hidden=!cancel;$('#stepc').onclick=()=>box.close();
+  const check=()=>go.disabled=!valid();
+  check();box.oninput=()=>{err.textContent='';check()};
+  box.returnValue='';if(!box.open)box.showModal();
+  return new Promise(done=>{
+    box.onclose=()=>done(box.returnValue==='ok');
+    box.querySelector('form').onsubmit=async e=>{
+      e.preventDefault();if(go.disabled)return;
+      go.disabled=true;go.textContent='Working…';
+      const problem=await run();
+      if(!box.open)return;
+      go.textContent=ok;check();
+      if(problem)err.textContent=problem;else if(problem==='')box.close('ok');
+    };
+  });
+}
+const text=(t,cls)=>el('p',cls,t);
+const tabLine=x=>{const t=el('span','',x.name);t.append(el('small','',new URL(x.url).host));return [badgeOf(x),t]};
+function field(label,hint){const l=el('label','field',label),i=el('input');i.type='password';i.autocomplete='off';if(hint)i.placeholder=hint;l.append(i);return [l,i]}
+
+$('#export').onclick=async()=>{
+  await settings(false);await cover(true);
+  const yes=await step({title:'Export your logins?',ok:'Continue',danger:true,body:[
+    text('The file works like a set of keys. Anyone who opens it can enter your accounts without your password or your two-step code.','warn'),
+    text('It is always encrypted with a password you choose. AI Dock restarts now to copy your tabs safely.')]});
+  if(yes)dock.send('startExport');else await cover(false);
+};
+async function exportSessions(){
+  const boxes=s.services.map(x=>{const l=el('label'),c=el('input');c.type='checkbox';c.value=x.id;l.append(c,...tabLine(x));return [l,c]});
+  const list=el('div','pick');list.append(...boxes.map(b=>b[0]));
+  const [l1,p1]=field('Password','At least 12 characters'),[l2,p2]=field('Repeat the password');
+  const ids=()=>boxes.filter(b=>b[1].checked).map(b=>b[1].value);
+  const agree=el('label','agree'),tick=el('input');tick.type='checkbox';agree.append(tick,el('span','','I understand that whoever has this file and its password can use these accounts.'));
+  while(await step({title:'Choose what to take',ok:'Continue',body:[list,l1,l2,text('Write the password down. Without it, nobody can open the file, not even you.')],
+    valid:()=>ids().length&&p1.value.length>=12&&p2.value,run:()=>p1.value===p2.value?'':'The two passwords are different.'})){
+    const chosen=el('div','pick');chosen.append(...s.services.filter(x=>ids().includes(x.id)).map(x=>{const d=el('div');d.append(...tabLine(x));return d}));
+    tick.checked=false;let file;
+    const saved=await step({title:'Last check before saving',ok:'Create the file',danger:true,cancel:'Back',valid:()=>tick.checked,body:[
+      text(ids().length===1?'This login goes into the file:':'These '+ids().length+' logins go into the file:'),chosen,
+      text('Do not upload it or send it by chat or email. Use a USB stick, and delete the file once you have imported it.','warn'),agree],
+      run:async()=>{const r=await dock.send('saveExport',{ids:ids(),password:p1.value});file=r.file;return r.canceled?null:r.error||''}});
+    if(!saved)continue;
+    p1.value=p2.value='';
+    await step({title:'File created',ok:'Done',cancel:null,body:[text(file+' is ready. On the other computer, open Settings and choose Import.'),text('You are still signed in here too. Remember to delete the file afterwards.')]});
+    break;
+  }
+  p1.value=p2.value='';
+  await dock.send('endExport');await cover(false);
+}
+$('#import').onclick=async()=>{
+  const file=await dock.send('chooseImport');
+  if(!file)return;
+  await settings(false);await cover(true);
+  const [l,p]=field('Password of '+file);let tabs;
+  if(await step({title:'Open your sessions',ok:'Open',body:[l],valid:()=>p.value,run:async()=>{const r=await dock.send('readImport',p.value);tabs=r.tabs;return r.error||''}})){
+    p.value='';
+    const list=el('div','pick');list.append(...tabs.map(x=>{const d=el('div');d.append(...tabLine(x));return d}));
+    if(await step({title:'Add these tabs?',ok:'Add tabs',body:[text('They are added next to the ones you have. Anyone who uses this computer will be able to open them.'),list],run:async()=>(await dock.send('importTabs')).error||''}))
+      await step({title:'Tabs added',ok:'Done',cancel:null,body:[text('Some sites may ask you to sign in once, because they notice the new computer.'),text('Delete '+file+' now, here and on the USB stick.','warn')]});
+  }
+  p.value='';
+  await dock.send('cancelImport');await cover(false);
+};
+let begun=false;
+dock.on(()=>{if(!begun&&s.exporting){begun=true;exportSessions()}});
 dock.send('ready');
 </script></body></html>

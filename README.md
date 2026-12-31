@@ -18,6 +18,7 @@ Desktop hub for AI web tools: one tab per service, separate logins, split view, 
 - **Reply-ready glow and notification** — tabs glow and the window flashes when a background reply looks finished; clicking the notification jumps straight to that tab.
 - **Close, undo, reopen** — close a tab with its ×, a middle click, `Ctrl+W` or the right-click menu, and undo right away or reopen it later from **Add AI session**.
 - **Wipe session** — sign out one tab for good, from its right-click menu. See [Closing is not signing out](#closing-is-not-signing-out).
+- **Move to another computer** — take your tabs and logins from Linux to Windows or back in one encrypted file. See [Moving to another computer](#moving-to-another-computer).
 - **Sleep** — put a background tab to sleep to free memory; its session is kept.
 - **Tray icon** — closing the window hides it to the tray; the tray menu switches services or quits.
 - **Settings** — the cogwheel (`Ctrl+,`) sets sidebar, top bar and highlight colors, where links open, notifications, tray behavior and automatic sleep for hidden tabs. Drag the sidebar edge to resize it, or far left to collapse it.
@@ -82,6 +83,16 @@ Each tab has its own storage partition for cookies, site data and cache. Closing
 To sign out, right-click the tab and choose **Wipe session…**. After you confirm, AI Dock deletes everything in that tab's partition and starts the tab again signed out. Other tabs are not affected, even if they use the same service. You can also wipe a session you already closed, from the message shown after closing or from **Add AI session**.
 
 Wiping works on this computer only. To end your sessions on other devices, use the account settings of the service.
+
+## Moving to another computer
+
+1. On the old computer, open **Settings → Export…**, confirm the warning, choose the tabs and set a password of at least 12 characters. AI Dock restarts to copy them. Confirm the second warning to create the `.aidock` file.
+2. Take the file to the new computer, for example on a USB stick, and open **Settings → Import…**. The tabs are added next to the ones already there.
+3. Delete the file.
+
+**Treat the file like a set of keys.** Anyone who has it and its password can use those accounts without your account password or two-step code. It is always encrypted (AES-256-GCM, with a scrypt key made from your password), and a lost password cannot be recovered.
+
+It is a copy, not a sync. Some sites may ask you to sign in again when they notice a new computer, and signing out on one computer can sign out the other. The new computer needs the same version of AI Dock or a newer one.
 
 ## Data
 

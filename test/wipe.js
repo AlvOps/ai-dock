@@ -2,7 +2,6 @@
 // signs out that tab and nothing else, also after a restart. Usage: npm test
 const assert = require('assert');
 const fs = require('fs');
-const http = require('http');
 const os = require('os');
 const path = require('path');
 
@@ -20,39 +19,7 @@ if (!process.versions.electron) { // started by Node: run the app twice on the s
 const { app, BrowserWindow, Menu, webContents, session } = require('electron');
 const PORT = 8123, dir = process.env.WIPE_DIR, restarted = process.env.WIPE_ROUND === 'restart';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-let cachedHits = 0;
-
-// Signing in fills every kind of storage. When the page closes it tries to write the login back.
-const PAGE = (user) => `<!doctype html><title>Chat</title><body>${user ? 'Signed in as ' + user : 'Sign in'}<script>
-const db = () => new Promise((ok) => { const r = indexedDB.open('chat'); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onsuccess = () => ok(r.result); });
-const row = async (mode, f) => { const d = await db(), r = f(d.transaction('k', mode).objectStore('k')); return new Promise((ok) => { r.onsuccess = () => { d.close(); ok(r.result); }; }); };
-async function signIn(user) {
-  await fetch('/login?user=' + user);
-  localStorage.user = user;
-  await row('readwrite', (s) => s.put(user, 'user'));
-  await (await caches.open('chat')).put('/me', new Response(user));
-  await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready;
-  await fetch('/cached');
-  location.reload();
-}
-async function look() {
-  const c = await (await caches.open('chat')).match('/me');
-  return { page: document.body.firstChild.textContent, local: localStorage.user || null, idb: (await row('readonly', (s) => s.get('user'))) || null,
-    cache: c ? await c.text() : null, workers: (await navigator.serviceWorker.getRegistrations()).length };
-}
-addEventListener('pagehide', () => { if (${JSON.stringify(user)}) { localStorage.user = ${JSON.stringify(user)}; navigator.sendBeacon('/login?user=' + ${JSON.stringify(user)}); } });
-</script>`;
-const server = http.createServer((req, res) => {
-  const url = new URL(req.url, 'http://x');
-  if (url.pathname === '/login') return res.writeHead(204, { 'Set-Cookie': `user=${url.searchParams.get('user')}; Max-Age=31536000; Path=/; HttpOnly` }).end();
-  if (url.pathname === '/cached') { cachedHits++; return res.writeHead(200, { 'Cache-Control': 'max-age=31536000' }).end('x'); }
-  if (url.pathname === '/sw.js') return res.writeHead(200, { 'Content-Type': 'text/javascript' }).end('');
-  if (url.pathname !== '/') return res.writeHead(404).end();
-  res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }).end(PAGE(/user=(\w+)/.exec(req.headers.cookie || '')?.[1] || ''));
-});
-
-const OUT = { page: 'Sign in', local: null, idb: null, cache: null, workers: 0 };
-const signedIn = (user) => ({ page: 'Signed in as ' + user, local: user, idb: user, cache: user, workers: 1 });
+const { server, hits: served, OUT, signedIn } = require('./site');
 const pass = (text) => console.log('ok: ' + text);
 
 app.setPath('userData', dir);
@@ -103,19 +70,19 @@ require('../main.js');
   pass('the confirmation names the tab, and cancelling changes nothing');
 
   await page('work').executeJavaScript("window.open('/', 'login', 'width=300,height=300');0", true); await wait(900);
-  const hits = cachedHits;
+  const hits = served.cached;
   await askFromMenu('work'); await click('#really'); await wait(1500);
   assert.deepStrictEqual(await look('work'), OUT);
   assert.strictEqual(BrowserWindow.getAllWindows().length, 1);
   await page('work').executeJavaScript("fetch('/cached').then((r) => r.text())");
-  assert.strictEqual(cachedHits, hits + 1);
+  assert.strictEqual(served.cached, hits + 1);
   pass('wiping clears cookies, localStorage, IndexedDB, caches and service workers, even if the page fights back');
   assert.deepStrictEqual(saved().panes, ['work', 'home']);
   pass('the wiped tab stays in its pane');
 
   assert.deepStrictEqual(await look('home'), signedIn('bob'));
   await page('home').executeJavaScript("fetch('/cached').then((r) => r.text())");
-  assert.strictEqual(cachedHits, hits + 1);
+  assert.strictEqual(served.cached, hits + 1);
   pass('the other tab keeps its login, storage and cache');
 
   await signIn('work', 'eve');
