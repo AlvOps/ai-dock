@@ -57,6 +57,11 @@ require('../main.js');
   };
   const saved = () => JSON.parse(fs.readFileSync(state));
   const title = () => ui("document.querySelector('#step').open && document.querySelector('#stept').textContent");
+  // Waits for a step instead of guessing how long a slow computer needs to show it.
+  const shows = async (t) => {
+    for (let i = 0; i < 100 && await title() !== t; i++) await wait(100);
+    assert.strictEqual(await title(), t, await body());
+  };
   const body = () => ui("document.querySelector('#step').innerText");
   const type = (n, v) => ui(`{const i=document.querySelectorAll('#stepb input[type=password]')[${n}];i.value=${JSON.stringify(v)};i.dispatchEvent(new Event('input',{bubbles:true}))}`);
   const off = () => ui("document.querySelector('#stepo').disabled");
@@ -64,12 +69,12 @@ require('../main.js');
   if (round === 'login') {
     await signIn('work', 'ann'); await signIn('home', 'bob');
     await click('#export');
-    assert.strictEqual(await title(), 'Export your logins?');
+    await shows('Export your logins?');
     await click('#stepc');
     assert(!relaunch && !await title());
     assert.deepStrictEqual(await look('work'), user('ann'));
     pass('cancelling the first warning changes nothing');
-    await click('#export');
+    await click('#export'); await shows('Export your logins?');
     await ui("document.querySelector('#stepo').click()"); // the app quits by itself
     await wait(500);
     assert(relaunch.args.includes('--export-sessions'));
@@ -78,20 +83,20 @@ require('../main.js');
 
   if (round === 'export') {
     assert.strictEqual(pages().length, 0);
-    assert.strictEqual(await title(), 'Choose what to take');
+    await shows('Choose what to take');
     assert(await off());
     await click('#stepb label:nth-child(1) input'); await click('#stepb label:nth-child(2) input');
     await type(0, 'short'); await type(1, 'short'); assert(await off());
     await type(0, PASSWORD); await type(1, 'something else'); assert(!await off());
     await click('#stepo'); assert((await body()).includes('different'));
     await type(1, PASSWORD); await click('#stepo');
-    assert.strictEqual(await title(), 'Last check before saving');
+    await shows('Last check before saving');
     const text = await body();
     assert(text.includes('Chat (Work)') && text.includes('Chat (Personal)') && text.includes(`127.0.0.1:${PORT}`), text);
     assert(await off());
     pass('the second warning names the logins and waits for the checkbox');
     await click('.agree input'); await click('#stepo', 4000);
-    assert.strictEqual(await title(), 'File created', await body());
+    await shows('File created');
     const data = fs.readFileSync(file);
     assert(!data.includes('Personal') && !data.includes('127.0.0.1'));
     if (process.platform !== 'win32') assert.strictEqual(fs.statSync(file).mode & 0o777, 0o600);
@@ -110,15 +115,16 @@ require('../main.js');
   if (round === 'import') {
     assert.deepStrictEqual(await look('work'), { ...OUT });
     await signIn('work', 'cat');
-    await click('#import');
+    await click('#import'); await shows('Open your sessions');
     await type(0, 'the wrong password'); await click('#stepo', 2500);
     assert((await body()).includes('Wrong password'));
     await type(0, PASSWORD); await click('#stepo', 2500);
-    assert.strictEqual(await title(), 'Add these tabs?', await body());
+    await shows('Add these tabs?');
     await click('#stepc'); assert.strictEqual(saved().services.length, 1);
     pass('a wrong password or cancelling adds nothing');
-    await click('#import'); await type(0, PASSWORD); await click('#stepo', 2500); await click('#stepo', 2500);
-    assert.strictEqual(await title(), 'Tabs added', await body());
+    await click('#import'); await shows('Open your sessions');
+    await type(0, PASSWORD); await click('#stepo'); await shows('Add these tabs?'); await click('#stepo');
+    await shows('Tabs added');
     await click('#stepo', 2500);
   }
   // Import and restart end in the same place.

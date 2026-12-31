@@ -482,8 +482,12 @@ const actions = {
   async modal(open) {
     let shots = [];
     if (open) {
-      shots = await Promise.all([...views.values()].filter((v) => v.getVisible()).map(async (v) =>
-        ({ ...v.getBounds(), src: (await v.webContents.capturePage()).toDataURL() })));
+      // A tab that has not painted yet can take long to capture. The dialog opens without its picture then.
+      const late = new Promise((r) => setTimeout(r, 1000));
+      shots = (await Promise.all([...views.values()].filter((v) => v.getVisible()).map(async (v) => {
+        const image = await Promise.race([v.webContents.capturePage().catch(() => null), late]);
+        return image && { ...v.getBounds(), src: image.toDataURL() };
+      }))).filter(Boolean);
     }
     modal = open;
     layout();
