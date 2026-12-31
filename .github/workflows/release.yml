@@ -125,6 +125,44 @@ jobs:
           path: repo/*
           if-no-files-found: error
 
+  windows:
+    needs: build
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-windows-latest
+          path: new
+
+      - name: Update from 1.4.0 while it is running, then start another copy
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Main { Get-CimInstance Win32_Process -Filter "Name='AI Dock.exe'" | Where-Object { $_.CommandLine -notmatch '--type=' } }
+          function Version($p) { (Get-Item $p.ExecutablePath).VersionInfo.ProductVersion }
+          function Check($ok, $text) { if (-not $ok) { throw "FAILED: $text" }; "ok: $text" }
+
+          gh release download v1.4.0 --repo $env:GITHUB_REPOSITORY --pattern AI-Dock-Setup.exe --dir old
+          Start-Process old/AI-Dock-Setup.exe /S -Wait
+          $exe = (Get-ChildItem "$env:LOCALAPPDATA/Programs", $env:ProgramFiles -Recurse -Filter 'AI Dock.exe' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          Start-Process $exe; Start-Sleep 12
+          $old = @(Main); Check ($old.Count -eq 1) "old version running: $(Version $old[0])"
+
+          Start-Process (Get-ChildItem new -Recurse -Filter AI-Dock-Setup.exe).FullName /S -Wait; Start-Sleep 3
+          Check (-not (Get-Process -Id $old[0].ProcessId -ErrorAction SilentlyContinue)) 'installer closed the old version'
+          if (-not (Main)) { Start-Process $exe; Start-Sleep 12 }
+          $new = @(Main); Check ($new.Count -eq 1) "new version running: $(Version $new[0])"
+          Check ((Version $new[0]) -notlike '1.4.0*') 'it is not 1.4.0'
+
+          Start-Process $exe; Start-Sleep 8
+          Check ((@(Main).Count -eq 1) -and (@(Main)[0].ProcessId -eq $new[0].ProcessId)) 'starting the same version again keeps it'
+
+          Copy-Item (Split-Path $exe) "$env:RUNNER_TEMP/copy" -Recurse
+          Start-Process "$env:RUNNER_TEMP/copy/AI Dock.exe"; Start-Sleep 20
+          $copy = @(Main)
+          Check ($copy.Count -eq 1 -and $copy[0].ProcessId -ne $new[0].ProcessId -and $copy[0].ExecutablePath -like '*copy*') 'another copy replaced the running one'
+
   debian:
     needs: build
     runs-on: ubuntu-latest
@@ -148,7 +186,7 @@ jobs:
           test -x /usr/bin/ai-dock -a -f /usr/share/applications/ai-dock.desktop
 
   release:
-    needs: [build, pacman, debian]
+    needs: [build, pacman, debian, windows]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:

@@ -34,6 +34,8 @@ Grab an installer or portable build from the **[v1.5.0 release](https://github.c
 | Linux | `AI.Dock-1.5.0.AppImage` | `chmod +x` and run. |
 | Debian/Ubuntu | `ai-dock_1.5.0_amd64.deb` | `sudo apt install ./ai-dock_1.5.0_amd64.deb` |
 
+Starting AI Dock after an update also closes an older version that is still in the tray.
+
 ### Arch, CachyOS and other Arch-based systems
 
 Add this at the end of `/etc/pacman.conf` once:
@@ -46,7 +48,6 @@ Then install with `sudo pacman -Syu ai-dock`. New versions arrive with your norm
 
 Switching from the AppImage? The Arch and Debian packages turn off its old menu and autostart entries (renamed to `.desktop.old`), so AI Dock always opens the packaged version. Your tabs and logins stay; you can delete the AppImage file.
 
-On Linux, starting AI Dock after an update also closes the old version if it is still in the tray.
 
 All builds are produced by GitHub Actions from the tag (see `.github/workflows/release.yml`).
 

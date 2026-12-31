@@ -1,7 +1,7 @@
 const { app, BrowserWindow, WebContentsView, Tray, Menu, ipcMain, shell, session, dialog, nativeImage, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const replaceOld = require('./replace-old');
+const takeOver = require('./replace-old');
 
 const ICON = path.join(__dirname, 'build', 'icon.png');
 const AUTH_SITES = ['appleid.apple.com', 'auth0.com', 'okta.com'];
@@ -387,8 +387,7 @@ const actions = {
   }
 };
 
-replaceOld(app.getPath('userData'));
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!takeOver(app)) app.quit();
 else {
   app.on('second-instance', () => { win?.show(); win?.focus(); });
   app.on('before-quit', () => { quitting = true; if (saveTimer) save(); });
