@@ -101,6 +101,9 @@ jobs:
           set -e
           holder() { readlink ~/.config/ai-dock/SingletonLock | sed 's/.*-//'; }
           start() { "$@" --no-sandbox > /dev/null 2>&1 & sleep 7; }
+          mkdir -p ~/.config/ai-dock; cp test/state.json ~/.config/ai-dock/aidock-state.json
+          rm -f /tmp/visits.log; node test/login-server.js /tmp/visits.log &
+          grep -q '1.4.0' /tmp/installed
           start /opt/ai-dock/ai-dock; first=$(holder); kill -0 "$first"
           start /opt/ai-dock/ai-dock; test "$(holder)" = "$first"
           echo "same version: kept $first"
@@ -111,8 +114,15 @@ jobs:
           start /tmp/elsewhere/ai-dock; third=$(holder); test "$third" != "$second"; if kill -0 "$second" 2> /dev/null; then exit 1; fi
           echo "other copy: $second replaced by $third"
           kill "$third"
+          cat /tmp/visits.log
+          test "$(wc -l < /tmp/visits.log)" = 3
+          if tail -n +2 /tmp/visits.log | grep no; then exit 1; fi
+          echo 'the login survived every update'
           EOF
           cp -r /opt/ai-dock /tmp/elsewhere
+          pacman -S --noconfirm nodejs
+          pacman -U --noconfirm https://github.com/AlvOps/ai-dock/releases/download/pacman/ai-dock-1.4.0-1-x86_64.pkg.tar.zst
+          pacman -Q ai-dock > /tmp/installed
           runuser -u builder -- env HOME=/home/builder timeout 120 xvfb-run -a bash /tmp/update.sh &
           for i in $(seq 60); do [ -e /tmp/ready ] && break; sleep 1; done
           pacman -S --noconfirm alvops/ai-dock
@@ -131,6 +141,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           name: dist-windows-latest
@@ -143,10 +155,15 @@ jobs:
           function Version($p) { (Get-Item $p.ExecutablePath).VersionInfo.ProductVersion }
           function Check($ok, $text) { if (-not $ok) { throw "FAILED: $text" }; "ok: $text" }
 
+          New-Item -ItemType Directory -Force "$env:APPDATA/ai-dock" | Out-Null
+          Copy-Item test/state.json "$env:APPDATA/ai-dock/aidock-state.json"
+          $log = "$env:RUNNER_TEMP/visits.log"
+          Start-Process node -ArgumentList 'test/login-server.js', $log -WindowStyle Hidden
+
           gh release download v1.4.0 --repo $env:GITHUB_REPOSITORY --pattern AI-Dock-Setup.exe --dir old
           Start-Process old/AI-Dock-Setup.exe /S -Wait
           $exe = (Get-ChildItem "$env:LOCALAPPDATA/Programs", $env:ProgramFiles -Recurse -Filter 'AI Dock.exe' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
-          Start-Process $exe; Start-Sleep 12
+          Start-Process $exe; Start-Sleep 40 # 1.4.0 needs up to 30 s to save a login
           $old = @(Main); Check ($old.Count -eq 1) "old version running: $(Version $old[0])"
 
           Start-Process (Get-ChildItem new -Recurse -Filter AI-Dock-Setup.exe).FullName /S -Wait; Start-Sleep 3
@@ -162,6 +179,10 @@ jobs:
           Start-Process "$env:RUNNER_TEMP/copy/AI Dock.exe"; Start-Sleep 20
           $copy = @(Main)
           Check ($copy.Count -eq 1 -and $copy[0].ProcessId -ne $new[0].ProcessId -and $copy[0].ExecutablePath -like '*copy*') 'another copy replaced the running one'
+
+          $visits = Get-Content $log; $visits
+          Check ($visits.Count -ge 3) 'every version opened the site'
+          Check (-not ($visits | Select-Object -Skip 1 | Select-String 'no')) 'the login survived every update'
 
   debian:
     needs: build

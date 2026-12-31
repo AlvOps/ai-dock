@@ -28,8 +28,17 @@ function identifyToGoogle(ses) {
   });
 }
 
+// Chromium can hold new cookies in memory for 30 seconds. Write them at once, so a forced close,
+// such as an installer replacing the app, never costs a login.
+function keepLogins(ses) {
+  let timer;
+  const flush = () => { timer = null; ses.cookies.flushStore().catch(() => {}); ses.flushStorageData(); };
+  ses.cookies.on('changed', () => { timer ||= setTimeout(flush, 1000); });
+}
+
 let win, tray, st, undo, undoTimer, quitting = false, modal = false, focused = 0, saveTimer;
 const views = new Map();
+const kept = new Set();
 const ready = new Set(), watch = new Map(), seen = new Map();
 const watching = (id) => win.isFocused() && views.get(id)?.getVisible();
 
@@ -176,6 +185,7 @@ function view(id) {
   wc.on('did-navigate-in-page', push);
   wc.on('page-favicon-updated', (_e, urls) => { if (urls[0]) { s.icon = urls[0]; save(); push(); } });
   shortcuts(wc);
+  if (!kept.has(id)) { kept.add(id); keepLogins(wc.session); }
   identifyToGoogle(wc.session);
   wc.loadURL(s.url);
   win.contentView.addChildView(v);

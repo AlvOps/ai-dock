@@ -34,7 +34,7 @@ Grab an installer or portable build from the **[v1.5.0 release](https://github.c
 | Linux | `AI.Dock-1.5.0.AppImage` | `chmod +x` and run. |
 | Debian/Ubuntu | `ai-dock_1.5.0_amd64.deb` | `sudo apt install ./ai-dock_1.5.0_amd64.deb` |
 
-Starting AI Dock after an update also closes an older version that is still in the tray.
+Updating keeps your tabs and logins. Starting AI Dock after an update also closes an older version that is still in the tray.
 
 ### Arch, CachyOS and other Arch-based systems
 
