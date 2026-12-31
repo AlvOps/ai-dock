@@ -4,8 +4,8 @@
 <title>AI Dock</title>
 <style>
 @font-face{font-family:Inter;src:url(inter.woff2);font-weight:100 900}
-*{box-sizing:border-box;margin:0;padding:0}
-:root{--c:#6366f1;--bg:#0b0d14;--s:#121520;--h:#222840;--line:#ffffff14;--mut:#8b94ab}
+*{box-sizing:border-box;margin:0;padding:0;scrollbar-width:thin;scrollbar-color:#8b94ab66 transparent}
+:root{color-scheme:dark;--c:#6366f1;--bg:#0b0d14;--s:#121520;--h:#222840;--line:#ffffff14;--mut:#8b94ab}
 body{font:13px Inter,sans-serif;background:var(--bg);color:#eef1f8;height:100vh;display:flex;overflow:hidden;user-select:none}
 button,input,select{font:inherit;color:inherit}
 button{border:0;background:none;cursor:pointer;border-radius:8px}
@@ -29,9 +29,24 @@ nav{flex:1;overflow-y:auto;padding:10px 8px}
 .badge.awake:after{content:"";position:absolute;right:-2px;bottom:-2px;width:8px;height:8px;border-radius:50%;background:#22c55e}
 .name{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .tab .ib{width:24px;height:24px;display:none}
-.tab:hover .ib{display:grid}
+.tab:hover .ib,.tab:focus-within .ib,.tab.on .x{display:grid}
+.min .tab{position:relative}
+.min .tab .x{position:absolute;right:0;top:0;width:18px;height:18px;border-radius:50%;background:var(--sidebg);color:var(--fg);box-shadow:0 0 0 1px var(--line)}
+.min .tab .x svg{width:10px;height:10px}
+.min .tab:hover .x,.min .tab:focus-within .x{display:grid!important}
+#toast{margin:0 10px 10px;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--c);border-radius:10px;background:var(--h)}
+#toast p{overflow-wrap:anywhere;margin-bottom:8px}#toast small{display:block;color:var(--mut);margin-top:2px}
+#toast div{display:flex;flex-wrap:wrap;gap:6px}#toast button{padding:6px 10px;border:1px solid var(--line)}
+#undo{font-weight:650}
+.min #toast{padding:6px;border-left-width:1px}.min #toast p,.min #toast #forget{display:none}.min #toast div{justify-content:center}.min #toast button{border:0;padding:6px 2px}
+#closed{display:grid;gap:6px;max-height:168px;overflow-y:auto}
+#closed h4{font-size:12px;color:var(--mut);font-weight:500}
+#closed div{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:8px}
+#closed div button:first-child{flex:1;display:flex;align-items:center;gap:9px;padding:7px 9px;text-align:left;min-width:0}
+#closed .badge,#closed .badge img{width:22px;height:22px;border-radius:6px;font-size:11px}#closed .badge img{padding:3px}
+#closed small{margin-left:auto;color:var(--mut)}
 #add{margin:10px;padding:9px;display:flex;justify-content:center;gap:8px;border:1px solid var(--line)}
-.min .head b,.min .name,.min .tab .ib,.min #add span{display:none}
+.min .head b,.min .name,.min .tab .ib:not(.x),.min #add span{display:none}
 .min .head{justify-content:center;padding:0}
 .foot{display:flex;gap:6px;padding:10px;border-top:1px solid var(--line)}
 .foot #add{flex:1;margin:0}
@@ -98,6 +113,7 @@ input.sw:checked{background:#4f46e5}input.sw:checked:after{transform:translateX(
 <aside>
   <div class="head"><b>AI Dock</b><button class="ib" data-a="collapse" data-i="side" title="Toggle sidebar"></button></div>
   <nav></nav>
+  <div id="toast" role="status" hidden><p></p><div><button id="undo">Undo</button><button id="forget">Delete login</button></div></div>
   <div class="foot"><button id="add" title="Add AI session">+<span>Add AI session</span></button><button class="ib" id="cog" data-i="cog" title="Settings (Ctrl+,)" aria-label="Settings"></button></div>
   <div id="grip" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" tabindex="0" title="Drag to resize, double-click to reset"></div>
 </aside>
@@ -135,6 +151,7 @@ input.sw:checked{background:#4f46e5}input.sw:checked:after{transform:translateX(
 </div></div>
 <div class="modal" hidden><form>
   <h3>Add AI session</h3>
+  <div id="closed" hidden></div>
   <div id="presets"></div>
   <input id="n" placeholder="Name, e.g. ChatGPT (Work)" aria-label="Name" required>
   <input id="u" placeholder="Web address" aria-label="Web address" required>
@@ -142,11 +159,11 @@ input.sw:checked{background:#4f46e5}input.sw:checked:after{transform:translateX(
   <div class="end"><button type="button" id="cancel">Cancel</button><button class="primary">Add tab</button></div>
 </form></div>
 <script>
-const P={bell:'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M10 21h4',side:'M3 4h18v16H3zM9 4v16',back:'M15 18l-6-6 6-6',fwd:'M9 18l6-6-6-6',reload:'M21 12a9 9 0 1 1-3-6.7M21 3v6h-6',home:'M3 11l9-8 9 8v10H3z',split:'M3 4h18v16H3zM12 4v16',moon:'M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z',zoom:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5M8 11h6M11 8v6',ext:'M18 13v7H4V6h7M15 3h6v6M10 14L21 3',x:'M6 6l12 12M18 6L6 18',one:'M3 4h18v16H3z',four:'M3 4h18v16H3zM12 4v16M3 12h18',cog:'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3.1 14H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.1V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'};
+const P={bell:'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M10 21h4',side:'M3 4h18v16H3zM9 4v16',back:'M15 18l-6-6 6-6',fwd:'M9 18l6-6-6-6',reload:'M21 12a9 9 0 1 1-3-6.7M21 3v6h-6',home:'M3 11l9-8 9 8v10H3z',split:'M3 4h18v16H3zM12 4v16',moon:'M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z',zoom:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5M8 11h6M11 8v6',ext:'M18 13v7H4V6h7M15 3h6v6M10 14L21 3',x:'M6 6l12 12M18 6L6 18',trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',one:'M3 4h18v16H3z',four:'M3 4h18v16H3zM12 4v16M3 12h18',cog:'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3.1 14H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.1V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'};
 const svg=n=>`<svg viewBox="0 0 24 24"><path d="${P[n]}"/></svg>`;
 const $=q=>document.querySelector(q);
 const el=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls||'';if(text)e.textContent=text;return e};
-let s;
+let s,navKey;
 document.querySelectorAll('[data-i]').forEach(b=>b.innerHTML=svg(b.dataset.i));
 document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>dock.send(b.dataset.a,b.dataset.v));
 $('#sleep').onclick=()=>dock.send('sleep',s.target);
@@ -180,14 +197,35 @@ function drawPanes(){
   R.forEach((r,i)=>{
     const p=$('#panes').children[i]||$('#panes').appendChild(el('i'));
     p.className=(n>1&&i===s.focused?'on':'')+(s.panes[i]?'':' empty');
-    if(!s.panes[i]){if(!p.firstChild)p.append(el('b','','Empty pane'),el('span','','Select it, then click a tab in the sidebar.'))}else p.replaceChildren();
-    p.onclick=()=>dock.send('pane',i);
+    if(!s.panes[i]){const none=!s.services.length;p.replaceChildren(el('b','',none?'No open sessions':'Empty pane'),el('span','',none?'Click here to add one or reopen a closed one.':'Select it, then click a tab in the sidebar.'))}else p.replaceChildren();
+    p.onclick=()=>s.services.length?dock.send('pane',i):dialog(true);
     place(p,r.x,r.y,r.width,r.height);
   });
   dividers.v.hidden=n<2;dividers.h.hidden=dividers.x.hidden=n<4;
   if(n>1)place(dividers.v,a.x+a.width,52,6,innerHeight-52);
   if(n>3){place(dividers.h,s.side,c.y-6,innerWidth-s.side,6);place(dividers.x,a.x+a.width-3,c.y-9,12,12)}
 }
+function badgeOf(x,awake){
+  const badge=el('span','badge'+(awake?' awake':'')),letter=x.name[0].toUpperCase();
+  badge.style.setProperty('--t',x.color);
+  if(x.icon){const img=el('img');img.src=x.icon;img.alt='';img.onerror=()=>img.replaceWith(letter);badge.append(img)}else badge.append(letter);
+  return badge;
+}
+function drawClosed(){
+  const gone=s.closed.find(x=>x.id===s.undo);
+  $('#toast').hidden=!gone;
+  if(gone){$('#toast p').replaceChildren(gone.name+' closed',el('small','','Login kept. Reopen it from Add AI session.'));$('#undo').title='Reopen '+gone.name+' (Ctrl+Shift+T)'}
+  $('#closed').hidden=!s.closed.length;
+  $('#closed').replaceChildren(el('h4','','Closed sessions'),...s.closed.map(x=>{
+    const row=el('div'),open=el('button'),del=el('button','ib');
+    open.type=del.type='button';open.append(badgeOf(x),el('span','name',x.name),el('small','','Reopen'));
+    open.onclick=async()=>{await dialog(false);dock.send('reopen',x.id)};
+    del.innerHTML=svg('trash');del.title='Delete login';del.setAttribute('aria-label','Delete login for '+x.name);del.onclick=()=>dock.send('forget',x.id);
+    row.append(open,del);return row;
+  }));
+}
+$('#undo').onclick=()=>dock.send('reopen',s.undo);
+$('#forget').onclick=()=>dock.send('forget',s.undo);
 dock.on(next=>{
   s=next;
   document.body.classList.toggle('min',!!s.sidebarCollapsed);
@@ -202,24 +240,27 @@ dock.on(next=>{
   bell.title='Notifications: '+(s.notify!==false?'on':'off');
   document.querySelectorAll('#seg button').forEach(b=>{const on=+b.dataset.n===s.panes.length;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
   $('#sleep').disabled=!s.target;
-  drawPanes();fill();
+  drawPanes();fill();drawClosed();
+  // Rebuilding on every resize step would make the icons blink.
+  const key=JSON.stringify([s.services,s.panes,s.target,s.awake,s.ready]);
+  if(key===navKey)return;
+  navKey=key;
   $('nav').replaceChildren(...s.services.map((x,i)=>{
     const on=s.panes.includes(x.id);
     const row=el('div','tab'+(on?' on':'')+(x.id===s.target?' cur':'')+(s.ready.includes(x.id)?' ready':''));
     row.style.setProperty('--t',x.color);
     row.title=x.name+(i<9?' (Ctrl+'+(i+1)+')':'');
     row.tabIndex=0;
-    const badge=el('span','badge'+(s.awake.includes(x.id)?' awake':''));
-    const letter=x.name[0].toUpperCase();
-    if(x.icon){const img=el('img');img.src=x.icon;img.alt='';img.onerror=()=>img.replaceWith(letter);badge.append(img)}else badge.append(letter);
-    row.append(badge,el('span','name',x.name));
-    for(const [a,icon,label] of [['sleep','moon','Sleep'],['remove','x','Remove']]){
-      const b=el('button','ib');b.innerHTML=svg(icon);b.title=label;
+    row.append(badgeOf(x,s.awake.includes(x.id)),el('span','name',x.name));
+    for(const [a,icon,label] of [['sleep','moon','Sleep'],['close','x','Close (Ctrl+W)']]){
+      const b=el('button','ib '+icon);b.innerHTML=svg(icon);b.title=label;b.setAttribute('aria-label',label+' '+x.name);
       b.onclick=e=>{e.stopPropagation();dock.send(a,x.id)};
       row.append(b);
     }
     row.onclick=()=>dock.send('switch',x.id);
-    row.onkeydown=e=>{if(e.key==='Enter'&&e.target===row)row.click()};
+    row.onauxclick=e=>{if(e.button===1)dock.send('close',x.id)};
+    row.oncontextmenu=e=>{e.preventDefault();dock.send('menu',x.id)};
+    row.onkeydown=e=>{if(e.target!==row)return;if(e.key==='Enter')row.click();if(e.key==='Delete')dock.send('close',x.id)};
     return row;
   }));
 });

@@ -79,7 +79,11 @@ jobs:
       - name: Install from the repo and start the app
         run: |
           printf '\n[alvops]\nSigLevel = Optional TrustAll\nServer = file://%s/repo\n' "$PWD" >> /etc/pacman.conf
-          pacman -Sy --noconfirm alvops/ai-dock xorg-server-xvfb desktop-file-utils
+          old=/home/builder/.local/share/applications
+          mkdir -p $old
+          echo 'Exec=/home/builder/ai-dock.AppImage %U' > $old/ai-dock.desktop
+          pacman -Sy --noconfirm alvops/ai-dock xorg-server-xvfb desktop-file-utils | tee install.log
+          grep -q 'still starts an old AppImage' install.log
           pacman -Qkk ai-dock
           desktop-file-validate /usr/share/applications/ai-dock.desktop
           test -f /usr/share/icons/hicolor/*/apps/ai-dock.png

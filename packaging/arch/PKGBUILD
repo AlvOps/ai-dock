@@ -8,6 +8,7 @@ url='https://github.com/AlvOps/ai-dock'
 license=('MIT')
 depends=('gtk3' 'nss' 'alsa-lib' 'mesa' 'libnotify' 'libxss' 'xdg-utils')
 options=('!strip' '!debug')
+install=ai-dock.install
 source=('ai-dock.deb' 'ai-dock.desktop' 'LICENSE')
 noextract=('ai-dock.deb')
 sha256sums=('SKIP' 'SKIP' 'SKIP')

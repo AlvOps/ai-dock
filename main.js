@@ -27,7 +27,7 @@ function identifyToGoogle(ses) {
   });
 }
 
-let win, tray, st, quitting = false, modal = false, focused = 0, saveTimer;
+let win, tray, st, undo, undoTimer, quitting = false, modal = false, focused = 0, saveTimer;
 const views = new Map();
 const ready = new Set(), watch = new Map(), seen = new Map();
 const watching = (id) => win.isFocused() && views.get(id)?.getVisible();
@@ -69,17 +69,32 @@ const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const sideWidth = () => (st.sidebarCollapsed ? MIN_SIDE : st.settings.sidebarWidth);
 const openWeb = (url) => { if (/^https?:/i.test(url)) shell.openExternal(url); };
 
+const isColor = (v) => /^#[0-9a-f]{6}$/i.test(v);
+const inRange = (lo, hi) => (v) => Number.isFinite(v) && v >= lo && v <= hi;
+const VALID = {
+  sideColor: isColor, topColor: isColor, accent: (v) => v === '' || isColor(v),
+  sidebarWidth: inRange(170, 420), col: inRange(0.2, 0.8), row: inRange(0.2, 0.8),
+  links: (v) => ['browser', 'app'].includes(v), closeToTray: (v) => typeof v === 'boolean', sleepAfter: (v) => [0, 30, 60, 180].includes(v)
+};
+const validSettings = (o) => Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => Object.hasOwn(VALID, k) && VALID[k](v)));
+const validService = (s) => typeof s?.id === 'string' && s.id && typeof s.name === 'string' && s.name && /^https?:$/.test(URL.parse(s.url)?.protocol);
+
+// Keep whatever is usable. A file that cannot be read at all is set aside, never overwritten.
 function load() {
-  try { st = JSON.parse(fs.readFileSync(store(), 'utf8')); } catch {}
-  if (!st?.services?.length) st = { services: DEFAULTS };
-  st.settings = { ...SETTINGS, ...st.settings };
+  try { st = JSON.parse(fs.readFileSync(store(), 'utf8')); } catch (e) {
+    if (e.code !== 'ENOENT') try { fs.renameSync(store(), store().replace('.json', `-damaged-${Date.now()}.json`)); } catch {}
+  }
+  if (!Array.isArray(st?.services)) st = { ...(typeof st === 'object' && !Array.isArray(st) ? st : {}), services: DEFAULTS };
+  st.services = st.services.filter(validService);
+  st.closed = Array.isArray(st.closed) ? st.closed.filter((s) => validService(s) && !svc(s.id)) : [];
+  st.settings = { ...SETTINGS, ...validSettings(st.settings) };
   if (!Array.isArray(st.panes)) { // state written by 1.3 and older
     st.panes = [st.activeServiceId, ...(st.splitEnabled ? [st.splitServiceId] : [])];
     for (const k of ['activeServiceId', 'splitEnabled', 'splitServiceId']) delete st[k];
   }
   st.panes = st.panes.map((id, i, all) => (svc(id) && all.indexOf(id) === i ? id : null)).slice(0, 4);
-  if (![1, 2, 4].includes(st.panes.length)) st.panes = st.panes.slice(0, 1);
-  if (st.panes.length < 2) st.panes = [st.panes[0] || st.services[0].id];
+  if (![1, 2, 4].includes(st.panes.length)) st.panes = st.panes.filter(Boolean).slice(0, 1);
+  if (st.panes.length < 2) st.panes = [st.panes[0] || st.services[0]?.id || null];
 }
 
 // Last two labels, or three for suffixes such as co.uk.
@@ -114,7 +129,7 @@ function push() {
   if (!win || win.isDestroyed()) return;
   for (const id of ready) if (watching(id)) ready.delete(id);
   const url = views.get(target())?.webContents.getURL() || svc(target())?.url;
-  win.webContents.send('state', { ...st, focused, rects: modal ? [] : rects(), side: sideWidth(), version: app.getVersion(), target: target(), awake: [...views.keys()], ready: [...ready], url });
+  win.webContents.send('state', { ...st, focused, rects: modal ? [] : rects(), side: sideWidth(), version: app.getVersion(), target: target(), awake: [...views.keys()], ready: [...ready], undo, url });
 }
 
 function shortcuts(wc) {
@@ -123,8 +138,10 @@ function shortcuts(wc) {
     const n = st.services.length;
     const cur = st.services.findIndex((s) => s.id === target());
     if (i.key >= '1' && i.key <= '9' && st.services[i.key - 1]) actions.switch(st.services[i.key - 1].id);
-    else if (i.key === 'Tab') actions.switch(st.services[(cur + (i.shift ? n - 1 : 1) + n) % n].id);
+    else if (i.key === 'Tab' && n) actions.switch(st.services[(cur + (i.shift ? n - 1 : 1) + n) % n].id);
     else if (i.key === ',') win.webContents.send('settings');
+    else if (i.key.toLowerCase() === 'w') { if (!i.isAutoRepeat) actions.close(target()); }
+    else if (i.key.toLowerCase() === 't' && i.shift) actions.reopen();
     else if (i.key.toLowerCase() === 'r') actions.nav('reload');
     else return;
     e.preventDefault();
@@ -185,7 +202,12 @@ function layout() {
   for (const [id, v] of views) v.setVisible(!modal && st.panes.includes(id));
 }
 
-function save() { clearTimeout(saveTimer); fs.writeFileSync(store(), JSON.stringify(st, null, 2)); }
+// Write to a second file first, so a crash mid-write cannot damage the real one.
+function save() {
+  clearTimeout(saveTimer);
+  fs.writeFileSync(store() + '.tmp', JSON.stringify(st, null, 2));
+  fs.renameSync(store() + '.tmp', store());
+}
 const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); };
 
 function titleBar() {
@@ -217,7 +239,13 @@ function drop(id) {
   seen.delete(id);
 }
 
-// Empty a pane. A lone pane always needs a tab, so give it another one.
+function offerUndo(id) {
+  clearTimeout(undoTimer);
+  undo = id;
+  if (id) undoTimer = setTimeout(actions.dismiss, 10000);
+}
+
+// Empty a pane. A lone pane shows another tab if there is one.
 function vacate(id) {
   const i = st.panes.indexOf(id);
   if (i < 0) return;
@@ -255,11 +283,7 @@ const actions = {
     layout(); push(); saveSoon();
   },
   set(patch) {
-    const color = (v) => /^#[0-9a-f]{6}$/i.test(v), ok = {
-      sideColor: color, topColor: color, accent: (v) => v === '' || color(v),
-      links: (v) => ['browser', 'app'].includes(v), closeToTray: (v) => typeof v === 'boolean', sleepAfter: (v) => [0, 30, 60, 180].includes(v)
-    };
-    for (const [k, v] of Object.entries(patch || {})) if (Object.hasOwn(ok, k) && ok[k](v)) st.settings[k] = v;
+    Object.assign(st.settings, validSettings(patch));
     titleBar(); push(); saveSoon();
   },
   reset() { st.settings = { ...SETTINGS }; st.notify = true; st.sidebarCollapsed = false; titleBar(); update(); },
@@ -271,22 +295,56 @@ const actions = {
     st.services.push({ id, name: name.trim() || 'Custom AI', url: full, color });
     actions.switch(id);
   },
-  async remove(id) {
-    if (st.services.length < 2) return;
+  // Closing keeps the login, so it needs no confirmation and can be undone.
+  close(id) {
+    const at = st.services.findIndex((s) => s.id === id);
+    if (at < 0) return;
+    drop(id);
+    const [s] = st.services.splice(at, 1);
+    st.closed.unshift({ ...s, at, pane: st.panes.indexOf(id) });
+    vacate(id);
+    offerUndo(id);
+    update();
+  },
+  reopen(id = st.closed[0]?.id) {
+    const i = st.closed.findIndex((s) => s.id === id);
+    if (i < 0) return;
+    const { at, pane, ...s } = st.closed.splice(i, 1)[0];
+    st.services.splice(Math.min(at ?? Infinity, st.services.length), 0, s);
+    if (undo === id) offerUndo(null);
+    if (st.panes[pane] === null) focused = pane; // back where it was, if that pane is still empty
+    actions.switch(id);
+  },
+  async forget(id) {
+    const s = svc(id) || st.closed.find((c) => c.id === id);
+    if (!s) return;
     const { response } = await dialog.showMessageBox(win, {
-      type: 'warning', buttons: ['Cancel', 'Remove'], defaultId: 0, cancelId: 0,
-      message: `Remove ${svc(id).name} and sign out?`,
-      detail: 'Its saved login and site data on this computer will be deleted.'
+      type: 'warning', buttons: ['Cancel', 'Delete login'], defaultId: 0, cancelId: 0,
+      message: `Close ${s.name} and delete its login?`,
+      detail: 'Its cookies and site data on this computer will be deleted. This cannot be undone.'
     });
     if (response !== 1) return;
     drop(id);
-    st.services = st.services.filter((s) => s.id !== id);
+    st.services = st.services.filter((x) => x.id !== id);
+    st.closed = st.closed.filter((x) => x.id !== id);
     vacate(id);
-    await session.fromPartition('persist:' + id).clearStorageData();
+    if (undo === id) offerUndo(null);
     update();
+    const ses = session.fromPartition('persist:' + id);
+    await Promise.all([ses.clearStorageData(), ses.clearCache()]);
+  },
+  dismiss() { offerUndo(null); push(); },
+  menu(id) {
+    if (!svc(id)) return;
+    Menu.buildFromTemplate([
+      { label: 'Open', click: () => actions.switch(id) },
+      { label: 'Sleep', enabled: views.has(id), click: () => actions.sleep(id) },
+      { type: 'separator' },
+      { label: 'Close', accelerator: 'Ctrl+W', registerAccelerator: false, click: () => actions.close(id) },
+      { label: 'Close and delete login\u2026', click: () => actions.forget(id) }
+    ]).popup({ window: win });
   },
   sleep(id) {
-    if (st.services.length < 2) return;
     drop(id);
     vacate(id);
     update();
