@@ -237,6 +237,9 @@ function trayMenu() {
   ]));
 }
 
+// A closed or sleeping page takes keyboard focus with it, which would leave shortcuts dead.
+const refocus = () => (views.get(target())?.webContents || win.webContents).focus();
+
 function update() { save(); layout(); push(); trayMenu(); }
 
 function drop(id) {
@@ -316,6 +319,7 @@ const actions = {
     vacate(id);
     offerUndo(id);
     update();
+    refocus();
   },
   reopen(id = st.closed[0]?.id) {
     const i = st.closed.findIndex((s) => s.id === id);
@@ -341,6 +345,7 @@ const actions = {
     vacate(id);
     if (undo === id) offerUndo(null);
     update();
+    refocus();
     const ses = session.fromPartition('persist:' + id);
     await Promise.all([ses.clearStorageData(), ses.clearCache()]);
   },
@@ -359,6 +364,7 @@ const actions = {
     drop(id);
     vacate(id);
     update();
+    refocus();
   },
   notify() { st.notify = st.notify === false; update(); },
   collapse() { st.sidebarCollapsed = !st.sidebarCollapsed; update(); },
@@ -392,7 +398,7 @@ const actions = {
     modal = open;
     layout();
     push();
-    if (!open) views.get(target())?.webContents.focus();
+    if (!open) refocus();
     return shots;
   }
 };
