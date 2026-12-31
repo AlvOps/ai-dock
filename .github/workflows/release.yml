@@ -94,6 +94,7 @@ jobs:
       - name: Restart the AppImage to export
         if: runner.os == 'Linux'
         run: |
+          sudo apt-get update -q; sudo apt-get install -qy libfuse2t64
           app=$(find "$PWD/new" -name '*.AppImage'); chmod +x "$app"
           xvfb-run -a node test/relaunch.js "$app" --no-sandbox
       - name: Restart the portable app and the installed one to export

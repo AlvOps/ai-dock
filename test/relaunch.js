@@ -19,7 +19,7 @@ async function until(js, what) {
   console.error('FAILED: ' + what); process.exit(1);
 }
 (async () => {
-  spawn(program, [...args, `--remote-debugging-port=${PORT}`], { detached: true, stdio: 'ignore' }).unref();
+  spawn(program, [...args, `--remote-debugging-port=${PORT}`], { detached: true, stdio: ['ignore', 'inherit', 'inherit'] }).unref();
   await until("typeof s==='object'&&!!s&&!s.exporting", 'the app is open');
   await ui("dock.send('startExport');0");
   await until("s.exporting&&document.querySelector('#stept').textContent==='Choose what to take'", 'it restarted by itself and asks what to export');
