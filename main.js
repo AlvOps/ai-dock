@@ -1,6 +1,7 @@
 const { app, BrowserWindow, WebContentsView, Tray, Menu, ipcMain, shell, session, webContents, dialog, nativeImage, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { spawn } = require('child_process');
 const crypto = require('crypto');
 const takeOver = require('./replace-old');
 const sessionFile = require('./session-file');
@@ -287,6 +288,17 @@ async function wipeSession(id) {
   }
 }
 
+// An AppImage disappears from disk when it quits, together with Electron's own restart helper, so there
+// the system shell waits for this process to end and opens it again. It first lets go of the files and
+// sockets it inherited, which would keep the old copy mounted.
+function relaunch(args) {
+  if (!process.env.APPIMAGE) return app.relaunch({ args, execPath: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath });
+  const wait = `[ -n "$BASH_VERSION" ] && for f in /proc/$$/fd/*; do n=\${f##*/}; [ "$n" -gt 2 ] && eval "exec $n>&-"; done
+    i=0; while kill -0 "$0" 2>/dev/null && [ $i -lt 100 ]; do sleep 0.2; i=$((i+1)); done; exec "$@"`;
+  const shell = fs.existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh';
+  spawn(shell, ['-c', wait, String(process.pid), process.env.APPIMAGE, ...args], { cwd: '/', detached: true, stdio: 'ignore' }).unref();
+}
+
 const partitionDir = (id) => path.join(app.getPath('userData'), 'Partitions', id.toLowerCase());
 // Cookies sit in the partition itself or in its Network folder, depending on the system.
 function cookieDir() {
@@ -386,8 +398,7 @@ const actions = {
     }
   },
   startExport() {
-    const args = process.argv.slice(1).filter((a) => a !== '--export-sessions');
-    app.relaunch({ args: [...args, '--export-sessions'], execPath: process.env.APPIMAGE || process.env.PORTABLE_EXECUTABLE_FILE || process.execPath });
+    relaunch([...process.argv.slice(1).filter((a) => a !== '--export-sessions'), '--export-sessions']);
     app.quit();
   },
   async saveExport({ ids, password }) {
