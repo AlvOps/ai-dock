@@ -26,14 +26,14 @@ Desktop hub for AI web tools: one tab per service, separate logins, split view, 
 
 ## Download
 
-Grab an installer or portable build from the **[v1.6.0 release](https://github.com/AlvOps/ai-dock/releases/tag/v1.6.0)**:
+Grab an installer or portable build from the **[v1.7.0 release](https://github.com/AlvOps/ai-dock/releases/tag/v1.7.0)**:
 
 | Platform | File | Install |
 | --- | --- | --- |
 | Windows | `AI-Dock-Setup.exe` | Run the installer. |
 | Windows | `AI-Dock-Portable.exe` | Single file, no install. |
-| Linux | `AI.Dock-1.6.0.AppImage` | `chmod +x` and run. |
-| Debian/Ubuntu | `ai-dock_1.6.0_amd64.deb` | `sudo apt install ./ai-dock_1.6.0_amd64.deb` |
+| Linux | `AI.Dock-1.7.0.AppImage` | `chmod +x` and run. |
+| Debian/Ubuntu | `ai-dock_1.7.0_amd64.deb` | `sudo apt install ./ai-dock_1.7.0_amd64.deb` |
 
 Updating keeps your tabs and logins. Starting AI Dock after an update also closes an older version that is still in the tray.
 
