@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, Tray, Menu, ipcMain, shell, session, dialog, nativeImage, Notification } = require('electron');
+const { app, BrowserWindow, WebContentsView, Tray, Menu, ipcMain, shell, session, webContents, dialog, nativeImage, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const takeOver = require('./replace-old');
@@ -36,9 +36,9 @@ function keepLogins(ses) {
   ses.cookies.on('changed', () => { timer ||= setTimeout(flush, 1000); });
 }
 
-let win, tray, st, undo, undoTimer, quitting = false, modal = false, focused = 0, saveTimer;
+let win, tray, st, toast, noticeTimer, quitting = false, modal = false, focused = 0, saveTimer;
 const views = new Map();
-const kept = new Set();
+const kept = new Set(), wiping = new Set();
 const ready = new Set(), watch = new Map(), seen = new Map();
 const watching = (id) => win.isFocused() && views.get(id)?.getVisible();
 
@@ -139,12 +139,12 @@ function push() {
   if (!win || win.isDestroyed()) return;
   for (const id of ready) if (watching(id)) ready.delete(id);
   const url = views.get(target())?.webContents.getURL() || svc(target())?.url;
-  win.webContents.send('state', { ...st, focused, rects: modal ? [] : rects(), side: sideWidth(), version: app.getVersion(), target: target(), awake: [...views.keys()], ready: [...ready], undo, url });
+  win.webContents.send('state', { ...st, focused, rects: modal ? [] : rects(), side: sideWidth(), version: app.getVersion(), target: target(), awake: [...views.keys()], ready: [...ready], toast, url });
 }
 
 function shortcuts(wc) {
   wc.on('before-input-event', (e, i) => {
-    if (i.type !== 'keyDown' || !i.control || i.alt) return;
+    if (i.type !== 'keyDown' || !i.control || i.alt || (modal && i.key !== ',')) return;
     const n = st.services.length;
     const cur = st.services.findIndex((s) => s.id === target());
     if (i.key >= '1' && i.key <= '9' && st.services[i.key - 1]) actions.switch(st.services[i.key - 1].id);
@@ -208,7 +208,7 @@ function rects() {
 function layout() {
   const inset = st.panes.length > 1 ? 2 : 0;
   if (!modal) rects().forEach((r, i) => {
-    if (st.panes[i]) view(st.panes[i]).setBounds({ x: r.x + inset, y: r.y + inset, width: r.width - 2 * inset, height: r.height - 2 * inset });
+    if (st.panes[i] && !wiping.has(st.panes[i])) view(st.panes[i]).setBounds({ x: r.x + inset, y: r.y + inset, width: r.width - 2 * inset, height: r.height - 2 * inset });
   });
   for (const [id, v] of views) v.setVisible(!modal && st.panes.includes(id));
 }
@@ -253,10 +253,33 @@ function drop(id) {
   seen.delete(id);
 }
 
-function offerUndo(id) {
-  clearTimeout(undoTimer);
-  undo = id;
-  if (id) undoTimer = setTimeout(actions.dismiss, 10000);
+// One message at a time at the bottom of the sidebar.
+function notice(kind, { id, name } = {}) {
+  clearTimeout(noticeTimer);
+  toast = kind && { kind, id, name };
+  if (kind) noticeTimer = setTimeout(actions.dismiss, kind === 'closed' ? 10000 : 6000);
+}
+
+// Each tab has its own partition, so nothing here can reach another tab. A page can try to
+// save its login again while it closes, in storage or with a last request that outlives it, so cut
+// the partition's network first, then close its pages, and only then clear.
+async function wipeSession(id) {
+  const ses = session.fromPartition('persist:' + id);
+  const pages = webContents.getAllWebContents().filter((wc) => wc.session === ses);
+  const closed = pages.map((wc) => new Promise((done) => { wc.once('destroyed', done); setTimeout(done, 3000); }));
+  const tab = views.get(id)?.webContents;
+  ses.webRequest.onBeforeRequest((_d, cb) => cb({ cancel: true }));
+  try {
+    drop(id);
+    for (const wc of pages) if (wc !== tab) BrowserWindow.fromWebContents(wc)?.destroy(); // sign-in windows
+    await Promise.all(closed);
+    await ses.closeAllConnections();
+    await Promise.all([ses.clearStorageData(), ses.clearCache(), ses.clearCodeCaches({}), ses.clearAuthCache()]);
+    await ses.cookies.flushStore();
+    ses.flushStorageData();
+  } finally {
+    ses.webRequest.onBeforeRequest(null);
+  }
 }
 
 // Empty a pane. A lone pane shows another tab if there is one.
@@ -309,7 +332,8 @@ const actions = {
     st.services.push({ id, name: name.trim() || 'Custom AI', url: full, color });
     actions.switch(id);
   },
-  // Closing keeps the login, so it needs no confirmation and can be undone.
+  // Closing leaves the tab's partition alone. Undo and reopen attach the same id, and so the same
+  // partition, which is why the tab comes back signed in.
   close(id) {
     const at = st.services.findIndex((s) => s.id === id);
     if (at < 0) return;
@@ -317,39 +341,38 @@ const actions = {
     const [s] = st.services.splice(at, 1);
     st.closed.unshift({ ...s, at, pane: st.panes.indexOf(id) });
     vacate(id);
-    offerUndo(id);
+    notice('closed', s);
     update();
     refocus();
   },
   reopen(id = st.closed[0]?.id) {
     const i = st.closed.findIndex((s) => s.id === id);
-    if (i < 0) return;
+    if (i < 0 || wiping.has(id)) return;
     const { at, pane, ...s } = st.closed.splice(i, 1)[0];
     st.services.splice(Math.min(at ?? Infinity, st.services.length), 0, s);
-    if (undo === id) offerUndo(null);
+    if (toast?.id === id) notice(null);
     if (st.panes[pane] === null) focused = pane; // back where it was, if that pane is still empty
     actions.switch(id);
   },
-  async forget(id) {
+  // The renderer asks for confirmation first. An open tab stays and starts again signed out;
+  // a closed one leaves the list, because there is nothing left to come back to.
+  async wipe(id) {
     const s = svc(id) || st.closed.find((c) => c.id === id);
-    if (!s) return;
-    const { response } = await dialog.showMessageBox(win, {
-      type: 'warning', buttons: ['Cancel', 'Delete login'], defaultId: 0, cancelId: 0,
-      message: `Close ${s.name} and delete its login?`,
-      detail: 'Its cookies and site data on this computer will be deleted. This cannot be undone.'
-    });
-    if (response !== 1) return;
-    drop(id);
-    st.services = st.services.filter((x) => x.id !== id);
-    st.closed = st.closed.filter((x) => x.id !== id);
-    vacate(id);
-    if (undo === id) offerUndo(null);
-    update();
-    refocus();
-    const ses = session.fromPartition('persist:' + id);
-    await Promise.all([ses.clearStorageData(), ses.clearCache()]);
+    if (!s || wiping.has(id)) return;
+    wiping.add(id); // keeps layout() from loading the page again halfway through
+    try {
+      await wipeSession(id);
+      st.closed = st.closed.filter((c) => c.id !== id);
+      notice('wiped', s);
+    } catch (e) {
+      dialog.showMessageBox(win, { type: 'error', message: `Could not wipe the session of ${s.name}`, detail: `You may still be signed in. ${e.message}` });
+    } finally {
+      wiping.delete(id);
+      update();
+      refocus();
+    }
   },
-  dismiss() { offerUndo(null); push(); },
+  dismiss() { notice(null); push(); },
   menu(id) {
     if (!svc(id)) return;
     Menu.buildFromTemplate([
@@ -357,7 +380,7 @@ const actions = {
       { label: 'Sleep', enabled: views.has(id), click: () => actions.sleep(id) },
       { type: 'separator' },
       { label: 'Close', accelerator: 'Ctrl+W', registerAccelerator: false, click: () => actions.close(id) },
-      { label: 'Close and delete login\u2026', click: () => actions.forget(id) }
+      { label: 'Wipe session\u2026', click: () => win.webContents.send('wipe', id) }
     ]).popup({ window: win });
   },
   sleep(id) {

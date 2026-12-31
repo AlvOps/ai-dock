@@ -1,6 +1,6 @@
 {
   "name": "ai-dock",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Desktop hub for AI web tools",
   "author": "Álvaro (AlvOps) <81736944+AlvOps@users.noreply.github.com>",
   "homepage": "https://github.com/AlvOps/ai-dock",
@@ -8,6 +8,7 @@
   "desktopName": "ai-dock.desktop",
   "scripts": {
     "start": "electron .",
+    "test": "node test/wipe.js",
     "build:win": "electron-builder --win",
     "build:linux": "node packaging/linux/deb-hook.js && electron-builder --linux"
   },

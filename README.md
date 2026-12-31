@@ -16,7 +16,8 @@ Desktop hub for AI web tools: one tab per service, separate logins, split view, 
 - **Separate logins** — every service gets its own persistent session partition, so accounts never collide.
 - **Split view** — show two or four services at once and drag the dividers to resize them. Click a pane, then a tab, to choose what it shows.
 - **Reply-ready glow and notification** — tabs glow and the window flashes when a background reply looks finished; clicking the notification jumps straight to that tab.
-- **Close, undo, reopen** — close a tab with its ×, a middle click, `Ctrl+W` or the right-click menu. Its login is kept, so you can undo right away or reopen it later from **Add AI session**. To sign out for good, choose **Delete login**.
+- **Close, undo, reopen** — close a tab with its ×, a middle click, `Ctrl+W` or the right-click menu, and undo right away or reopen it later from **Add AI session**.
+- **Wipe session** — sign out one tab for good, from its right-click menu. See [Closing is not signing out](#closing-is-not-signing-out).
 - **Sleep** — put a background tab to sleep to free memory; its session is kept.
 - **Tray icon** — closing the window hides it to the tray; the tray menu switches services or quits.
 - **Settings** — the cogwheel (`Ctrl+,`) sets sidebar, top bar and highlight colors, where links open, notifications, tray behavior and automatic sleep for hidden tabs. Drag the sidebar edge to resize it, or far left to collapse it.
@@ -25,14 +26,14 @@ Desktop hub for AI web tools: one tab per service, separate logins, split view, 
 
 ## Download
 
-Grab an installer or portable build from the **[v1.5.0 release](https://github.com/AlvOps/ai-dock/releases/tag/v1.5.0)**:
+Grab an installer or portable build from the **[v1.6.0 release](https://github.com/AlvOps/ai-dock/releases/tag/v1.6.0)**:
 
 | Platform | File | Install |
 | --- | --- | --- |
 | Windows | `AI-Dock-Setup.exe` | Run the installer. |
 | Windows | `AI-Dock-Portable.exe` | Single file, no install. |
-| Linux | `AI.Dock-1.5.0.AppImage` | `chmod +x` and run. |
-| Debian/Ubuntu | `ai-dock_1.5.0_amd64.deb` | `sudo apt install ./ai-dock_1.5.0_amd64.deb` |
+| Linux | `AI.Dock-1.6.0.AppImage` | `chmod +x` and run. |
+| Debian/Ubuntu | `ai-dock_1.6.0_amd64.deb` | `sudo apt install ./ai-dock_1.6.0_amd64.deb` |
 
 Updating keeps your tabs and logins. Starting AI Dock after an update also closes an older version that is still in the tray.
 
@@ -73,6 +74,14 @@ Needs Node.js 22.12 or newer.
 | `Ctrl+Shift+T` | Reopen the last closed tab |
 | `Ctrl+R` | Reload the focused tab |
 | `Ctrl+,` | Open or close settings |
+
+## Closing is not signing out
+
+Each tab has its own storage partition for cookies, site data and cache. Closing a tab leaves that partition on disk, and undo or reopen attaches the same one, so the tab comes back signed in.
+
+To sign out, right-click the tab and choose **Wipe session…**. After you confirm, AI Dock deletes everything in that tab's partition and starts the tab again signed out. Other tabs are not affected, even if they use the same service. You can also wipe a session you already closed, from the message shown after closing or from **Add AI session**.
+
+Wiping works on this computer only. To end your sessions on other devices, use the account settings of the service.
 
 ## Data
 

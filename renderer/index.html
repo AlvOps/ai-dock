@@ -38,7 +38,7 @@ nav{flex:1;overflow-y:auto;padding:10px 8px}
 #toast p{overflow-wrap:anywhere;margin-bottom:8px}#toast small{display:block;color:var(--mut);margin-top:2px}
 #toast div{display:flex;flex-wrap:wrap;gap:6px}#toast button{padding:6px 10px;border:1px solid var(--line)}
 #undo{font-weight:650}
-.min #toast{padding:6px;border-left-width:1px}.min #toast p,.min #toast #forget{display:none}.min #toast div{justify-content:center}.min #toast button{border:0;padding:6px 2px}
+.min #toast{padding:6px;border-left-width:1px}.min #toast p,.min #toast #wipe,.min #toast.wiped{display:none}.min #toast div{justify-content:center}.min #toast button{border:0;padding:6px 2px}
 #closed{display:grid;gap:6px;max-height:168px;overflow-y:auto}
 #closed h4{font-size:12px;color:var(--mut);font-weight:500}
 #closed div{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:8px}
@@ -108,12 +108,22 @@ input[type=color]{height:36px;padding:3px}
 input.sw{appearance:none;width:40px;height:23px;border-radius:20px;background:#3a4160;position:relative;flex:none;cursor:pointer;padding:0;border:0;transition:background .15s}
 input.sw:after{content:"";position:absolute;left:3px;top:3px;width:17px;height:17px;border-radius:50%;background:#fff;transition:transform .15s}
 input.sw:checked{background:#4f46e5}input.sw:checked:after{transform:translateX(17px)}
+#confirm{width:400px;margin:auto;padding:22px;background:var(--s);color:#eef1f8;border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 70px #000a;-webkit-app-region:no-drag}
+#confirm::backdrop{background:#05070cbb;backdrop-filter:blur(8px)}
+#confirm h3{font-size:17px}
+#who{display:flex;align-items:center;gap:12px;margin:16px 0;padding:11px 12px;background:var(--bg);border:1px solid var(--line);border-radius:10px}
+#who>span:last-child{min-width:0;overflow-wrap:anywhere;font-weight:600}
+#who small{display:block;margin-top:1px;color:var(--mut);font-weight:400}
+#confirm p{line-height:1.5;color:#c3cadb}
+#confirm p+p{margin-top:8px;color:var(--mut)}
+#confirm .end{margin-top:20px}
+.danger{background:#c8263c;color:#fff}.danger:hover{background:#d93249}
 @media (prefers-reduced-motion:reduce){input.sw,input.sw:after,#grip:after{transition:none}}
 </style></head><body>
 <aside>
   <div class="head"><b>AI Dock</b><button class="ib" data-a="collapse" data-i="side" title="Toggle sidebar"></button></div>
   <nav></nav>
-  <div id="toast" role="status" hidden><p></p><div><button id="undo">Undo</button><button id="forget">Delete login</button></div></div>
+  <div id="toast" role="status" hidden><p></p><div><button id="undo">Undo</button><button id="wipe">Wipe session</button></div></div>
   <div class="foot"><button id="add" title="Add AI session">+<span>Add AI session</span></button><button class="ib" id="cog" data-i="cog" title="Settings (Ctrl+,)" aria-label="Settings"></button></div>
   <div id="grip" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" tabindex="0" title="Drag to resize, double-click to reset"></div>
 </aside>
@@ -158,6 +168,13 @@ input.sw:checked{background:#4f46e5}input.sw:checked:after{transform:translateX(
   <input id="k" type="color" value="#6366f1" aria-label="Color">
   <div class="end"><button type="button" id="cancel">Cancel</button><button class="primary">Add tab</button></div>
 </form></div>
+<dialog id="confirm" role="alertdialog" aria-labelledby="ask" aria-describedby="what">
+  <h3 id="ask">Wipe this session?</h3>
+  <div id="who"></div>
+  <p id="what"></p>
+  <p>Other tabs keep their logins. This cannot be undone.</p>
+  <div class="end"><button id="keep" autofocus>Cancel</button><button class="danger" id="really">Wipe session</button></div>
+</dialog>
 <script>
 const P={bell:'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M10 21h4',side:'M3 4h18v16H3zM9 4v16',back:'M15 18l-6-6 6-6',fwd:'M9 18l6-6-6-6',reload:'M21 12a9 9 0 1 1-3-6.7M21 3v6h-6',home:'M3 11l9-8 9 8v10H3z',split:'M3 4h18v16H3zM12 4v16',moon:'M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z',zoom:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5M8 11h6M11 8v6',ext:'M18 13v7H4V6h7M15 3h6v6M10 14L21 3',x:'M6 6l12 12M18 6L6 18',trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',one:'M3 4h18v16H3z',four:'M3 4h18v16H3zM12 4v16M3 12h18',cog:'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3.1 14H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.1V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'};
 const svg=n=>`<svg viewBox="0 0 24 24"><path d="${P[n]}"/></svg>`;
@@ -212,20 +229,45 @@ function badgeOf(x,awake){
   return badge;
 }
 function drawClosed(){
-  const gone=s.closed.find(x=>x.id===s.undo);
-  $('#toast').hidden=!gone;
-  if(gone){$('#toast p').replaceChildren(gone.name+' closed',el('small','','Login kept. Reopen it from Add AI session.'));$('#undo').title='Reopen '+gone.name+' (Ctrl+Shift+T)'}
+  const t=s.toast,wiped=t?.kind==='wiped';
+  $('#toast').hidden=!t;
+  $('#toast').className=t?.kind||'';
+  $('#toast div').hidden=wiped;
+  if(t){
+    $('#toast p').replaceChildren(t.name+(wiped?' wiped':' closed'),el('small','',wiped?'Signed out in this tab only.':'Still signed in. Reopen it from Add AI session.'));
+    $('#undo').title='Reopen '+t.name+' (Ctrl+Shift+T)';
+  }
   $('#closed').hidden=!s.closed.length;
   $('#closed').replaceChildren(el('h4','','Closed sessions'),...s.closed.map(x=>{
     const row=el('div'),open=el('button'),del=el('button','ib');
     open.type=del.type='button';open.append(badgeOf(x),el('span','name',x.name),el('small','','Reopen'));
     open.onclick=async()=>{await dialog(false);dock.send('reopen',x.id)};
-    del.innerHTML=svg('trash');del.title='Delete login';del.setAttribute('aria-label','Delete login for '+x.name);del.onclick=()=>dock.send('forget',x.id);
+    del.innerHTML=svg('trash');del.title='Wipe session';del.setAttribute('aria-label','Wipe session of '+x.name);del.onclick=()=>confirmWipe(x.id);
     row.append(open,del);return row;
   }));
 }
-$('#undo').onclick=()=>dock.send('reopen',s.undo);
-$('#forget').onclick=()=>dock.send('forget',s.undo);
+$('#undo').onclick=()=>dock.send('reopen',s.toast?.id);
+$('#wipe').onclick=()=>confirmWipe(s.toast?.id);
+// Opens on its own, or on top of the Add dialog, which then stays open.
+async function confirmWipe(id){
+  const open=s.services.find(x=>x.id===id),x=open||s.closed.find(c=>c.id===id),box=$('#confirm');
+  if(!x||box.open)return;
+  if(!$('#settings').hidden)await settings(false);
+  const alone=$('.modal').hidden;
+  if(alone)await cover(true);
+  const who=el('span','',x.name);
+  who.append(el('small','',new URL(x.url).host));
+  $('#who').replaceChildren(badgeOf(x),who);
+  $('#what').textContent='This signs you out and deletes the cookies, site data and cache of this tab from this computer. '+(open?'The tab stays open, ready for a new login.':'It also leaves your closed sessions.');
+  box.returnValue='';
+  box.showModal();
+  await new Promise(done=>box.addEventListener('close',done,{once:true}));
+  if(box.returnValue==='wipe')await dock.send('wipe',id);
+  if(alone)await cover(false);
+}
+$('#keep').onclick=()=>$('#confirm').close();
+$('#really').onclick=()=>$('#confirm').close('wipe');
+dock.onWipe(confirmWipe);
 dock.on(next=>{
   s=next;
   document.body.classList.toggle('min',!!s.sidebarCollapsed);
@@ -289,8 +331,8 @@ $('#cog').onclick=()=>settings($('#settings').hidden);
 $('#done').onclick=()=>settings(false);
 $('#settings').onpointerdown=e=>{if(e.target===$('#settings'))settings(false)};
 dock.onSettings(()=>settings($('#settings').hidden));
-async function dialog(open){
-  if(open&&!$('#settings').hidden)await settings(false);
+// Web pages are drawn above this window, so show still pictures of them while a dialog is open.
+async function cover(open){
   if(open){
     for(const r of await dock.send('modal',true)){
       const img=el('img','shot');img.src=r.src;
@@ -300,14 +342,18 @@ async function dialog(open){
   }else{
     await dock.send('modal',false);
     document.querySelectorAll('.shot').forEach(i=>i.remove());
-    $('form').reset();
   }
+}
+async function dialog(open){
+  if(open&&!$('#settings').hidden)await settings(false);
+  await cover(open);
+  if(!open)$('form').reset();
   $('.modal').hidden=!open;
   if(open)$('#n').focus();
 }
 $('#add').onclick=()=>dialog(true);
 $('#cancel').onclick=()=>dialog(false);
-addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('.modal').hidden)dialog(false);else settings(false)});
+addEventListener('keydown',e=>{if(e.key!=='Escape'||$('#confirm').open)return;if(!$('.modal').hidden)dialog(false);else settings(false)});
 $('form').onsubmit=async e=>{e.preventDefault();const v={name:$('#n').value,url:$('#u').value,color:$('#k').value};await dialog(false);dock.send('add',v)};
 [['Perplexity','www.perplexity.ai','#20B2AA'],['DeepSeek','chat.deepseek.com','#4D6BFE'],['Grok','grok.com','#52525B'],['Copilot','copilot.microsoft.com','#0EA5E9'],['Mistral','chat.mistral.ai','#F97316'],['Poe','poe.com','#8B5CF6']].forEach(([name,url,color])=>{
   const b=el('button','',name);b.type='button';
